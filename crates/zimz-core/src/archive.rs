@@ -15,7 +15,8 @@ use md5::{Digest, Md5};
 
 use crate::cache::{ClusterCache, DirentCache, StreamedClusters};
 use crate::cluster::{
-    ClusterData, ClusterReadConfig, Compression, StreamedBlob, read_cluster, read_cluster_blob,
+    ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, read_cluster,
+    read_cluster_blob, read_cluster_blob_size,
 };
 use crate::dirent::{Dirent, DirentKind, REDIRECT_HOP_LIMIT, split_long_path};
 use crate::header::{HEADER_SIZE, Header};
@@ -624,8 +625,10 @@ impl Archive {
     }
 
     fn cache_cluster(&self, data: ClusterData) -> Arc<ClusterData> {
+        let index = data.index();
         let data = Arc::new(data);
-        self.clusters.insert(data.index(), data.clone());
+        self.streamed.take(index);
+        self.clusters.insert(index, data.clone());
         data
     }
 
@@ -687,9 +690,22 @@ impl Archive {
 
     pub fn item_size(&self, dirent: &Dirent) -> Result<u64> {
         let (c, b) = dirent.location_or_err()?;
-        let data = self.cluster(c)?;
-        data.blob_size(b)
-            .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")))
+        if let Some(data) = self.clusters.get(c) {
+            return data
+                .blob_size(b)
+                .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")));
+        }
+        let offset = self.cluster_offset(c)?;
+        let cfg = self.cluster_read_config();
+        match read_cluster_blob_size(self.source.as_ref(), c, offset, b, &cfg)? {
+            StreamedSize::Size(size) => Ok(size),
+            StreamedSize::Cluster(data) => {
+                let data = self.cache_cluster(data);
+                data.blob_size(b).ok_or_else(|| {
+                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
+                })
+            }
+        }
     }
 
     /// Byte range of an item when it lives in an uncompressed cluster.

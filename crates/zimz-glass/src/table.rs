@@ -30,6 +30,7 @@ thread_local! {
 /// Root-to-leaf descents ([`Cursor::find_entry`] calls) made by the current thread so far.
 /// A diagnostic for tests and profiling: each descent touches one block per tree level,
 /// which is what dominates a query that looks up many keys.
+#[doc(hidden)]
 pub fn descents() -> u64 {
     DESCENTS.with(Cell::get)
 }
@@ -221,12 +222,12 @@ impl<'a> Cursor<'a> {
     /// whether the key was found exactly. When every key is greater, the cursor sits on
     /// the first entry and `false` is returned.
     pub fn find_entry(&mut self, key: &[u8]) -> Result<bool> {
-        DESCENTS.with(|d| d.set(d.get() + 1));
         if self.empty {
             self.positioned = false;
             self.after_end = true;
             return Ok(false);
         }
+        DESCENTS.with(|d| d.set(d.get().wrapping_add(1)));
         let (key, truncated) = if key.len() > MAX_KEY_LEN {
             (&key[..MAX_KEY_LEN], true)
         } else {

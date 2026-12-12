@@ -591,6 +591,15 @@ fn early_blobs_are_streamed_and_the_second_read_caches_the_cluster() {
     };
 
     let before = a.cluster_cache_stats().0;
+    let e0 = a.entry_by_path(b'C', "P01").unwrap().unwrap();
+    let e39 = a.entry_by_path(b'C', "P39").unwrap().unwrap();
+    assert!(a.item_size(&e0).unwrap() > 0);
+    assert!(a.item_size(&e39).unwrap() > 0);
+    assert_eq!(
+        a.cluster_cache_stats().0,
+        before,
+        "item_size reads only the offset table and does not cache the cluster"
+    );
     expect(1);
     assert_eq!(
         a.cluster_cache_stats().0,

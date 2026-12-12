@@ -160,30 +160,14 @@ fn budget(query: &str, total: u32, offset: usize, limit: usize) -> u64 {
     128 + (words + 1) * u64::from(total) / 8 + 3 * (offset + limit) as u64
 }
 
+/// Checks the descent budget and prints the table when run with `-- --nocapture`.
 #[test]
 fn work_grows_slowly_with_the_number_of_matches() {
     let Some(dir) = fixtures_dir() else { return };
     let (_, work) = run_all(&dir);
+    let mut out = String::new();
     let mut over = Vec::new();
     for (m, &(_, offset, limit)) in work.iter().zip(QUERIES.iter().cycle()) {
-        let allowed = budget(m.query, m.total, offset, limit);
-        if m.descents > allowed {
-            over.push(format!(
-                "{} {:?} (offset {offset}, limit {limit}): {} matches took {} descents, budget {allowed}",
-                m.flavour, m.query, m.total, m.descents
-            ));
-        }
-    }
-    assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
-}
-
-/// Prints the table the bound above is checked against (`-- --nocapture`).
-#[test]
-fn report_work_per_query() {
-    let Some(dir) = fixtures_dir() else { return };
-    let (_, work) = run_all(&dir);
-    let mut out = String::new();
-    for m in &work {
         writeln!(
             out,
             "{:<18} {:<18} matches {:>5}  descents {:>6}",
@@ -193,6 +177,14 @@ fn report_work_per_query() {
             m.descents
         )
         .unwrap();
+        let allowed = budget(m.query, m.total, offset, limit);
+        if m.descents > allowed {
+            over.push(format!(
+                "{} {:?} (offset {offset}, limit {limit}): {} matches took {} descents, budget {allowed}",
+                m.flavour, m.query, m.total, m.descents
+            ));
+        }
     }
     eprintln!("{out}");
+    assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
 }

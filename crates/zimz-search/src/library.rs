@@ -650,9 +650,21 @@ impl Library {
     /// search page.
     pub fn document_for_snippet(&self, slot_idx: usize, dirent: &Dirent) -> Result<Arc<Document>> {
         let cap = self.config.max_snippet_source_bytes;
+        if cap == 0 {
+            return self.document_inner(slot_idx, dirent, None);
+        }
+        // Check extract_cache before touching the archive: reuse a full document when
+        // already cached, or a previously capped one.
+        if let Some(doc) = self
+            .extract_cache
+            .get((slot_idx, dirent.index, false))
+            .or_else(|| self.extract_cache.get((slot_idx, dirent.index, true)))
+        {
+            return Ok(doc);
+        }
         let slot = &self.slots[slot_idx];
         let size = slot.archive.item_size(dirent)?;
-        if cap > 0 && size > cap as u64 {
+        if size > cap as u64 {
             self.document_inner(slot_idx, dirent, Some(cap))
         } else {
             self.document_inner(slot_idx, dirent, None)

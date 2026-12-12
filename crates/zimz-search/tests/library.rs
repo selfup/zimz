@@ -723,3 +723,48 @@ fn serde_round_trip_of_requests() {
         (12_000, 1_500, 6)
     );
 }
+
+#[test]
+fn document_for_snippet_checks_extract_cache_and_avoids_forced_cluster_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = fixture_root().join("nons/wikipedia_en_climate_change_mini_2024-06.zim");
+    link(dir.path(), "climate.zim", &src);
+    let lib = Library::scan(LibraryConfig {
+        dirs: vec![dir.path().to_path_buf()],
+        ..LibraryConfig::default()
+    })
+    .unwrap();
+    let idx = lib.slot_index(CLIMATE).unwrap();
+    let slot = &lib.slots()[idx];
+    let archive = slot.archive();
+
+    // Pick a content item sitting in a compressed cluster (blob 0 is always in the first
+    // half whenever a cluster holds more than two blobs).
+    let dirent = archive
+        .entries()
+        .map(Result::unwrap)
+        .find(|e| {
+            e.namespace == b'C'
+                && e.location().is_some_and(|(c, b)| {
+                    b == 0
+                        && archive
+                            .cluster_compression(c)
+                            .is_ok_and(zimz_core::cluster::Compression::is_compressed)
+                })
+        })
+        .expect("compressed content item at blob 0");
+
+    let before_clusters = archive.cluster_cache_stats().0;
+    let first = lib.document_for_snippet(idx, &dirent).unwrap();
+    assert_eq!(
+        archive.cluster_cache_stats().0,
+        before_clusters,
+        "snippet extraction of an early blob should stream without caching the full cluster"
+    );
+
+    // Repeat call hits extract_cache directly without touching the archive again.
+    let before_hits = lib.extract_cache_stats().hits;
+    let second = lib.document_for_snippet(idx, &dirent).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert_eq!(lib.extract_cache_stats().hits, before_hits + 1);
+}
