@@ -23,7 +23,7 @@ pub mod suggest;
 
 pub use article::{
     ArticleRequest, ArticleResponse, Format, LinkInfo, LinksRequest, LinksResponse, OutlineItem,
-    OutlineResponse,
+    OutlineResponse, Passage,
 };
 pub use catalog::{ArchiveInfo, Mode};
 pub use context::{ContextRequest, ContextResponse, Excerpt, render_markdown};

@@ -42,6 +42,13 @@ pub struct SearchRequest {
     /// encyclopedias from swamping technical sources.
     #[serde(default)]
     pub archives: Vec<String>,
+    /// Only archives in this ISO 639-3 language, e.g. `eng` or `fra` (see `list_archives`).
+    /// Combined with `archives` and `category` (all must match).
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Only archives of this category, e.g. `wikipedia`, `devdocs`, `gutenberg`.
+    #[serde(default)]
+    pub category: Option<String>,
     /// Index to use: `auto` (default) picks the best per archive (full-text, then title
     /// index, then title listing). Rarely needs changing.
     #[serde(default)]
@@ -51,7 +58,7 @@ pub struct SearchRequest {
     #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 50)))]
     pub limit: usize,
     /// `next_cursor` from the previous response to fetch the next page. Repeat `query`,
-    /// `archives`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and
+    /// `archives`, `language`, `category`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and
     /// `snippet_chars` may change), or omit the cursor to start over.
     #[serde(default)]
     pub cursor: Option<String>,
@@ -84,6 +91,8 @@ impl Default for SearchRequest {
         Self {
             query: String::new(),
             archives: Vec::new(),
+            language: None,
+            category: None,
             mode: ModeSelect::Auto,
             limit: default_limit(),
             cursor: None,
@@ -391,6 +400,8 @@ fn cursor_hash(req: &SearchRequest) -> u64 {
     let mut archives = req.archives.clone();
     archives.sort();
     archives.hash(&mut h);
+    req.language.as_deref().map(str::to_lowercase).hash(&mut h);
+    req.category.as_deref().map(str::to_lowercase).hash(&mut h);
     (req.mode as u8).hash(&mut h);
     req.or_fallback.hash(&mut h);
     req.min_score.map(f64::to_bits).hash(&mut h);
@@ -483,7 +494,11 @@ impl Library {
             Some(c) if !c.trim().is_empty() => decode_cursor(c, hash)?,
             _ => 0,
         };
-        let selection = self.select(&req.archives)?;
+        let selection = self.select_filtered(
+            &req.archives,
+            req.language.as_deref(),
+            req.category.as_deref(),
+        )?;
         let depth = (offset + limit).clamp(10, 500);
         let mut warnings = Vec::new();
 

@@ -178,7 +178,10 @@ async fn list_archives_and_search_return_text_and_structured_content() {
     let s = r.structured_content.as_ref().unwrap();
     assert_eq!(s["hits"].as_array().unwrap().len(), 3);
     assert_eq!(s["hits"][0]["title"], "Greenhouse gas emissions");
-    assert_eq!(s["hits"][0]["mode"], "fulltext");
+    assert!(s["hits"][0]["uri"].as_str().unwrap().starts_with("zim://"));
+    // Diagnostics stay out of the structured result.
+    assert!(s["hits"][0].get("mode").is_none() && s["hits"][0].get("rank").is_none());
+    assert!(s.get("elapsed_ms").is_none() && s["hits"][0].get("partial").is_none());
     assert!(s["next_cursor"].is_string());
     let text = text_of(&r);
     assert!(text.contains("1. Greenhouse gas emissions"), "{text}");
@@ -550,5 +553,194 @@ async fn errors_carry_candidates_and_next_steps() {
     .await;
     assert_eq!(r.is_error, Some(true));
     assert!(text_of(&r).contains("omit cursor"), "{}", text_of(&r));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn list_archives_is_brief_by_default_and_filters_by_language_and_category() {
+    let client = connect().await;
+    let r = call(&client, "list_archives", json!({"filter": "climate"})).await;
+    let brief = &r.structured_content.as_ref().unwrap()["archives"][0];
+    assert_eq!(brief["name"], CLIMATE);
+    for field in [
+        "file",
+        "uuid",
+        "adapter",
+        "zim_version",
+        "has_fulltext_index",
+    ] {
+        assert!(brief.get(field).is_none(), "brief entry has {field}");
+    }
+    assert!(brief["search_mode"].is_string());
+
+    let r = call(
+        &client,
+        "list_archives",
+        json!({"filter": "climate", "detail": "full"}),
+    )
+    .await;
+    let full = &r.structured_content.as_ref().unwrap()["archives"][0];
+    for field in [
+        "file",
+        "uuid",
+        "adapter",
+        "zim_version",
+        "has_fulltext_index",
+    ] {
+        assert!(full.get(field).is_some(), "full entry lacks {field}");
+    }
+
+    // A language that exists keeps the archive; one that does not lists what exists.
+    let language = full["language"].as_str().unwrap().to_string();
+    let first = language.split(',').next().unwrap().to_string();
+    let r = call(&client, "list_archives", json!({"language": first})).await;
+    let names: Vec<&str> = r.structured_content.as_ref().unwrap()["archives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&CLIMATE), "{names:?}");
+    let r = call(&client, "list_archives", json!({"language": "zzz"})).await;
+    assert_eq!(r.is_error, Some(false));
+    assert_eq!(r.structured_content.as_ref().unwrap()["count"], 0);
+    assert!(text_of(&r).contains("languages present"), "{}", text_of(&r));
+    let r = call(&client, "list_archives", json!({"category": "no-such"})).await;
+    assert_eq!(r.structured_content.as_ref().unwrap()["count"], 0);
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn retrieval_tools_filter_by_language_and_category() {
+    let client = connect().await;
+    let r = call(
+        &client,
+        "search",
+        json!({"query": "carbon dioxide", "language": "zzz"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("languages present"), "{}", text_of(&r));
+    for (tool, args) in [
+        (
+            "suggest",
+            json!({"prefix": "carbon", "category": "no-such"}),
+        ),
+        ("context", json!({"query": "carbon", "language": "zzz"})),
+    ] {
+        let r = call(&client, tool, args).await;
+        assert_eq!(r.is_error, Some(true), "{tool}");
+    }
+
+    // A matching language keeps working, and a cursor is tied to the filters it came from.
+    let info = call(&client, "list_archives", json!({"filter": "climate"})).await;
+    let lang = info.structured_content.unwrap()["archives"][0]["language"]
+        .as_str()
+        .unwrap()
+        .split(',')
+        .next()
+        .unwrap()
+        .to_string();
+    let args = json!({"query": "greenhouse gas emissions", "archives": [CLIMATE], "limit": 2});
+    let r = call(&client, "search", args.clone()).await;
+    let cursor = r.structured_content.unwrap()["next_cursor"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut filtered = args;
+    filtered["language"] = json!(lang);
+    let r = call(&client, "search", filtered.clone()).await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    filtered["cursor"] = json!(cursor);
+    let r = call(&client, "search", filtered).await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("omit cursor"), "{}", text_of(&r));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn structured_results_are_slim_and_context_reports_more() {
+    let client = connect().await;
+    let r = call(
+        &client,
+        "context",
+        json!({"query": "carbon dioxide atmosphere", "max_hits": 1}),
+    )
+    .await;
+    let s = r.structured_content.as_ref().unwrap();
+    assert_eq!(s["excerpts"].as_array().unwrap().len(), 1);
+    assert_eq!(s["more_available"], true);
+    let e = &s["excerpts"][0];
+    for gone in ["path", "chars", "matched_terms"] {
+        assert!(e.get(gone).is_none(), "excerpt still has {gone}");
+    }
+    for gone in ["hits_considered", "fallback_used", "elapsed_ms", "query"] {
+        assert!(s.get(gone).is_none(), "context still has {gone}");
+    }
+    assert!(
+        text_of(&r).contains("more matching articles exist"),
+        "{}",
+        text_of(&r)
+    );
+
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide", "max_chars": 300}),
+    )
+    .await;
+    let s = r.structured_content.as_ref().unwrap();
+    for gone in ["path", "adapter", "links_count", "word_count"] {
+        assert!(s.get(gone).is_none(), "article still has {gone}");
+    }
+    assert!(s["outline"][0].get("uri").is_none());
+    assert!(s["next_offset"].is_u64() && s["truncated"] == true);
+
+    let r = call(
+        &client,
+        "outline",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide"}),
+    )
+    .await;
+    let s = r.structured_content.as_ref().unwrap();
+    assert!(s.get("path").is_none() && s.get("word_count").is_none());
+    assert!(s["sections"][0].get("uri").is_none());
+
+    let r = call(
+        &client,
+        "links",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide", "limit": 2}),
+    )
+    .await;
+    let l = &r.structured_content.as_ref().unwrap()["links"][0];
+    assert!(l.get("path").is_none() && l.get("exists").is_none());
+    assert!(l["uri"].as_str().unwrap().starts_with("zim://"));
+
+    let r = call(
+        &client,
+        "suggest",
+        json!({"prefix": "carbon d", "limit": 2}),
+    )
+    .await;
+    let s = r.structured_content.as_ref().unwrap();
+    assert!(s["suggestions"][0].get("mode").is_none());
+    assert!(s["approx_matches"].is_u64() && s.get("elapsed_ms").is_none());
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn zero_results_explain_what_to_try() {
+    let client = connect().await;
+    let r = call(&client, "search", json!({"query": "zzqqxxnotaword"})).await;
+    assert_eq!(r.is_error, Some(false));
+    assert!(text_of(&r).contains("No hits."), "{}", text_of(&r));
+    let r = call(&client, "suggest", json!({"prefix": "zzqqxxnotaword"})).await;
+    assert!(
+        text_of(&r).contains("No titles start with"),
+        "{}",
+        text_of(&r)
+    );
+    let r = call(&client, "context", json!({"query": "zzqqxxnotaword"})).await;
+    assert!(text_of(&r).contains("No excerpts found"), "{}", text_of(&r));
     client.cancel().await.unwrap();
 }

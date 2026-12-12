@@ -292,6 +292,22 @@
           "minimum": 1,
           "type": "integer"
         },
+        "category": {
+          "default": null,
+          "description": "Only archives of this category, e.g. `wikipedia`, `devdocs`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "default": null,
+          "description": "Only archives in this ISO 639-3 language, e.g. `eng`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "max_hits": {
           "default": 6,
           "description": "Maximum number of excerpts, one per article (default 6).",
@@ -325,32 +341,18 @@
     },
     "outputSchema": {
       "$defs": {
-        "Excerpt": {
+        "ExcerptOut": {
           "properties": {
             "archive": {
               "type": "string"
             },
-            "chars": {
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "matched_terms": {
-              "description": "Distinct query terms found in the excerpt.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "path": {
-              "type": "string"
-            },
             "score": {
-              "description": "Search score of the article (1.0 = best hit).",
+              "description": "Relevance of the article, 1.0 = best hit.",
               "format": "double",
               "type": "number"
             },
             "section": {
-              "description": "Heading of the section the excerpt comes from (absent: lead / whole article).",
+              "description": "Heading the excerpt comes from; absent for a lead or whole-article excerpt.",
               "type": [
                 "string",
                 "null"
@@ -364,64 +366,37 @@
               "type": "string"
             },
             "uri": {
-              "description": "Citation: `zim://archive/path#section`.",
+              "description": "Citation `zim://archive/path#Section`: quote it, or pass it as `path` to\n`read_article` for more of this source.",
               "type": "string"
             }
           },
           "required": [
-            "archive",
-            "path",
             "title",
-            "section",
             "uri",
+            "archive",
             "score",
-            "text",
-            "chars",
-            "matched_terms"
+            "text"
           ],
           "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
-        "archives_searched": {
-          "description": "Number of archives that were searched.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "budget_chars": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
         "chars_used": {
+          "description": "Characters of excerpt text returned (of `budget_chars`).",
           "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "elapsed_ms": {
-          "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "excerpts": {
           "items": {
-            "$ref": "#/$defs/Excerpt"
+            "$ref": "#/$defs/ExcerptOut"
           },
           "type": "array"
         },
-        "fallback_used": {
+        "more_available": {
+          "description": "More matching articles exist than were returned: raise `max_hits` or\n`budget_chars`, or use `search` for the list.",
           "type": "boolean"
-        },
-        "hits_considered": {
-          "description": "Search hits examined (some may have been skipped: no text, over budget).",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "query": {
-          "type": "string"
         },
         "warnings": {
           "items": {
@@ -431,15 +406,9 @@
         }
       },
       "required": [
-        "query",
         "excerpts",
         "chars_used",
-        "budget_chars",
-        "hits_considered",
-        "fallback_used",
-        "archives_searched",
-        "warnings",
-        "elapsed_ms"
+        "more_available"
       ],
       "type": "object"
     },
@@ -489,36 +458,31 @@
     },
     "outputSchema": {
       "$defs": {
-        "LinkInfo": {
+        "LinkOut": {
           "properties": {
-            "exists": {
+            "missing": {
+              "description": "Present (true) when the target is not in the archive.",
               "type": "boolean"
-            },
-            "path": {
-              "description": "Path to pass to `read_article`.",
-              "type": "string"
             },
             "text": {
               "description": "Anchor text in the article.",
               "type": "string"
             },
             "title": {
-              "description": "Title of the target article, when it exists.",
+              "description": "Title of the target, when it exists in the archive.",
               "type": [
                 "string",
                 "null"
               ]
             },
             "uri": {
+              "description": "Citation of the target: pass it as `path` to `read_article`.",
               "type": "string"
             }
           },
           "required": [
             "text",
-            "path",
-            "title",
-            "uri",
-            "exists"
+            "uri"
           ],
           "type": "object"
         }
@@ -530,11 +494,12 @@
         },
         "links": {
           "items": {
-            "$ref": "#/$defs/LinkInfo"
+            "$ref": "#/$defs/LinkOut"
           },
           "type": "array"
         },
         "next_offset": {
+          "description": "Pass as `offset` for the next page; absent on the last page.",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -542,10 +507,8 @@
             "null"
           ]
         },
-        "path": {
-          "type": "string"
-        },
         "title": {
+          "description": "Title of the article the links come from.",
           "type": "string"
         },
         "total": {
@@ -556,12 +519,10 @@
         }
       },
       "required": [
-        "archive",
-        "path",
         "title",
+        "archive",
         "links",
-        "total",
-        "next_offset"
+        "total"
       ],
       "type": "object"
     },
@@ -577,11 +538,48 @@
     "title": "List archives",
     "description": "List the offline ZIM archives with name, title, language, size, article counts and search mode. Call it when you need an exact archive `name` (for the `archives` filter of other tools, or `archive` of read_article), or to see what topics are available. Not needed for an ordinary question: `context` and `search` already cover every archive.",
     "inputSchema": {
+      "$defs": {
+        "Detail": {
+          "description": "How much of each archive `list_archives` returns.",
+          "oneOf": [
+            {
+              "const": "brief",
+              "description": "Fields an agent needs to choose archives (default).",
+              "type": "string"
+            },
+            {
+              "const": "full",
+              "description": "Every catalogue field.",
+              "type": "string"
+            }
+          ]
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "category": {
+          "default": null,
+          "description": "Only archives of this category, e.g. `wikipedia`, `devdocs`, `gutenberg`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "$ref": "#/$defs/Detail",
+          "description": "`brief` (default): name, title, language, category, date, article count, size,\nsearch mode and a short description. `full`: also file path, uuid, index sizes,\nmain page and other catalogue fields (several times larger)."
+        },
         "filter": {
           "default": null,
           "description": "Case-insensitive substring matched against name, title, description, creator,\nflavour, language, category and tags, e.g. `rust` or `wikipedia`. Omit to list\neverything.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "default": null,
+          "description": "Only archives in this ISO 639-3 language, e.g. `eng` or `fra`.",
           "type": [
             "string",
             "null"
@@ -592,21 +590,22 @@
     },
     "outputSchema": {
       "$defs": {
-        "ArchiveInfo": {
-          "description": "What an agent needs to know to pick an archive.",
+        "ArchiveOut": {
+          "description": "One archive. The first block is always present; the rest only with `detail: full`.",
           "properties": {
             "adapter": {
-              "description": "Content adapter chosen for Markdown extraction (e.g. `MwOffliner`, `DevDocs`).",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "article_count": {
-              "description": "Front articles (what search results can point to).",
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
             },
             "category": {
-              "description": "`_category:` tag, e.g. `wikipedia`, `devdocs`, `gutenberg`.",
+              "description": "e.g. `wikipedia`, `devdocs`, `gutenberg`.",
               "type": [
                 "string",
                 "null"
@@ -619,13 +618,14 @@
               ]
             },
             "date": {
-              "description": "`YYYY-MM-DD` creation date.",
+              "description": "`YYYY-MM-DD`.",
               "type": [
                 "string",
                 "null"
               ]
             },
             "description": {
+              "description": "Cut to 160 characters in brief mode.",
               "type": [
                 "string",
                 "null"
@@ -634,11 +634,16 @@
             "entry_count": {
               "format": "uint32",
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "file": {
-              "description": "Path of the `.zim` file (first part for split archives).",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "flavour": {
               "type": [
@@ -647,7 +652,6 @@
               ]
             },
             "fulltext_docs": {
-              "description": "Documents in the full-text index, when there is one.",
               "format": "uint32",
               "minimum": 0,
               "type": [
@@ -656,13 +660,18 @@
               ]
             },
             "has_fulltext_index": {
-              "type": "boolean"
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "has_title_index": {
-              "type": "boolean"
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "html_count": {
-              "description": "HTML items (from the `Counter` metadata): the pages a full-text index can\ncover. `article_count` also counts redirects.",
               "format": "uint64",
               "minimum": 0,
               "type": [
@@ -678,26 +687,29 @@
               ]
             },
             "main_page": {
-              "description": "Path of the main page, when the archive declares one.",
               "type": [
                 "string",
                 "null"
               ]
             },
             "media_count": {
-              "description": "Images, video and audio entries (from the `Counter` metadata).",
               "format": "uint64",
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "name": {
-              "description": "Unique short name that addresses the archive in every other call (the `Name`\nmetadata, or the file name when that is missing or duplicated).",
+              "description": "Use as `archives` entry or `archive` argument in other tools.",
               "type": "string"
             },
             "priority": {
-              "description": "Ranking weight from the library configuration (1.0 = neutral).",
               "format": "double",
-              "type": "number"
+              "type": [
+                "number",
+                "null"
+              ]
             },
             "publisher": {
               "type": [
@@ -720,7 +732,7 @@
                   "type": "null"
                 }
               ],
-              "description": "How `search` will query this archive (`None`: no index and no title listing)."
+              "description": "How `search` queries it: `fulltext`, `title` or `listing`; absent when it cannot be\nsearched."
             },
             "size_bytes": {
               "format": "uint64",
@@ -728,11 +740,13 @@
               "type": "integer"
             },
             "tags": {
-              "description": "Plain tags (system `_key:value` tags are folded into the other fields).",
               "items": {
                 "type": "string"
               },
-              "type": "array"
+              "type": [
+                "array",
+                "null"
+              ]
             },
             "title": {
               "type": [
@@ -741,7 +755,6 @@
               ]
             },
             "title_docs": {
-              "description": "Documents in the title index, when there is one.",
               "format": "uint32",
               "minimum": 0,
               "type": [
@@ -750,41 +763,28 @@
               ]
             },
             "uuid": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "zim_version": {
-              "description": "`major.minor` of the ZIM header.",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
             "name",
-            "file",
-            "uuid",
             "title",
-            "description",
             "language",
-            "creator",
-            "publisher",
-            "date",
-            "flavour",
-            "scraper",
-            "tags",
             "category",
-            "size_bytes",
-            "entry_count",
+            "date",
             "article_count",
-            "media_count",
-            "html_count",
-            "has_fulltext_index",
-            "has_title_index",
-            "fulltext_docs",
-            "title_docs",
+            "size_bytes",
             "search_mode",
-            "priority",
-            "main_page",
-            "zim_version",
-            "adapter"
+            "description"
           ],
           "type": "object"
         },
@@ -829,7 +829,7 @@
       "properties": {
         "archives": {
           "items": {
-            "$ref": "#/$defs/ArchiveInfo"
+            "$ref": "#/$defs/ArchiveOut"
           },
           "type": "array"
         },
@@ -848,8 +848,7 @@
       },
       "required": [
         "archives",
-        "count",
-        "failures"
+        "count"
       ],
       "type": "object"
     },
@@ -884,7 +883,7 @@
     },
     "outputSchema": {
       "$defs": {
-        "OutlineItem": {
+        "SectionOut": {
           "properties": {
             "chars": {
               "description": "Characters of Markdown in the section, subsections included.",
@@ -893,7 +892,7 @@
               "type": "integer"
             },
             "index": {
-              "description": "Index to pass as `section`.",
+              "description": "Pass as `section` to `read_article`.",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -907,16 +906,12 @@
             },
             "title": {
               "type": "string"
-            },
-            "uri": {
-              "type": "string"
             }
           },
           "required": [
             "index",
             "level",
             "title",
-            "uri",
             "chars"
           ],
           "type": "object"
@@ -927,12 +922,9 @@
         "archive": {
           "type": "string"
         },
-        "path": {
-          "type": "string"
-        },
         "sections": {
           "items": {
-            "$ref": "#/$defs/OutlineItem"
+            "$ref": "#/$defs/SectionOut"
           },
           "type": "array"
         },
@@ -946,19 +938,12 @@
         },
         "uri": {
           "type": "string"
-        },
-        "word_count": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
         }
       },
       "required": [
-        "archive",
-        "path",
         "title",
         "uri",
-        "word_count",
+        "archive",
         "total_chars",
         "sections"
       ],
@@ -1083,43 +1068,6 @@
             }
           ]
         },
-        "OutlineItem": {
-          "properties": {
-            "chars": {
-              "description": "Characters of Markdown in the section, subsections included.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "index": {
-              "description": "Index to pass as `section`.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "level": {
-              "description": "Heading level (1 = top).",
-              "format": "uint8",
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "title": {
-              "type": "string"
-            },
-            "uri": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "index",
-            "level",
-            "title",
-            "uri",
-            "chars"
-          ],
-          "type": "object"
-        },
         "Passage": {
           "properties": {
             "content": {
@@ -1159,32 +1107,55 @@
             "next_offset"
           ],
           "type": "object"
+        },
+        "SectionOut": {
+          "properties": {
+            "chars": {
+              "description": "Characters of Markdown in the section, subsections included.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "index": {
+              "description": "Pass as `section` to `read_article`.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level": {
+              "description": "Heading level (1 = top).",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "index",
+            "level",
+            "title",
+            "chars"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
-        "adapter": {
-          "type": "string"
-        },
         "archive": {
           "type": "string"
         },
         "content": {
+          "description": "The requested window of the article (empty when `passages` carry the text).",
           "type": "string"
         },
         "format": {
           "$ref": "#/$defs/Format"
         },
-        "links_count": {
-          "format": "uint",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
         "next_offset": {
-          "description": "Offset to continue from; absent when `content` reaches the end.",
+          "description": "Offset to continue from; absent when the end was reached.",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -1193,15 +1164,15 @@
           ]
         },
         "offset": {
-          "description": "Character offset of `content` within the whole document (or section).",
+          "description": "Character offset of `content` within the document (or section).",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "outline": {
-          "description": "Section headings, present when the content had to be cut.",
+          "description": "Section headings, present when the content was cut and no section was selected.",
           "items": {
-            "$ref": "#/$defs/OutlineItem"
+            "$ref": "#/$defs/SectionOut"
           },
           "type": [
             "array",
@@ -1209,24 +1180,21 @@
           ]
         },
         "passages": {
-          "description": "For a sections request, these passages carry the content and continuation offsets.",
+          "description": "With `sections`: one passage per section, each resumable at its `uri` with its\n`next_offset`.",
           "items": {
             "$ref": "#/$defs/Passage"
           },
           "type": "array"
         },
-        "path": {
-          "description": "Canonical path of the article that was read (redirects resolved).",
-          "type": "string"
-        },
         "redirected_from": {
+          "description": "The path that was requested, when it was a redirect.",
           "type": [
             "string",
             "null"
           ]
         },
         "section": {
-          "description": "Title of the section that was selected, when `section` was given.",
+          "description": "Title of the selected section.",
           "type": [
             "string",
             "null"
@@ -1245,34 +1213,19 @@
           "type": "boolean"
         },
         "uri": {
+          "description": "Citation of what was read (`zim://archive/path`, with `#Section` when one section\nwas selected).",
           "type": "string"
-        },
-        "word_count": {
-          "format": "uint",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
         }
       },
       "required": [
-        "archive",
-        "path",
         "title",
         "uri",
+        "archive",
         "format",
         "content",
         "offset",
-        "next_offset",
         "total_chars",
-        "truncated",
-        "word_count",
-        "outline",
-        "links_count",
-        "section",
-        "redirected_from",
-        "adapter"
+        "truncated"
       ],
       "type": "object"
     },
@@ -1318,9 +1271,25 @@
           },
           "type": "array"
         },
+        "category": {
+          "default": null,
+          "description": "Only archives of this category, e.g. `wikipedia`, `devdocs`, `gutenberg`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "cursor": {
           "default": null,
-          "description": "`next_cursor` from the previous response to fetch the next page. Repeat `query`,\n`archives`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and\n`snippet_chars` may change), or omit the cursor to start over.",
+          "description": "`next_cursor` from the previous response to fetch the next page. Repeat `query`,\n`archives`, `language`, `category`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and\n`snippet_chars` may change), or omit the cursor to start over.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "default": null,
+          "description": "Only archives in this ISO 639-3 language, e.g. `eng` or `fra` (see `list_archives`).\nCombined with `archives` and `category` (all must match).",
           "type": [
             "string",
             "null"
@@ -1375,62 +1344,22 @@
     },
     "outputSchema": {
       "$defs": {
-        "Mode": {
-          "description": "How an archive is searched.",
-          "oneOf": [
-            {
-              "const": "fulltext",
-              "description": "Embedded Xapian full-text index (`X/fulltext/xapian`): BM25 over article bodies.",
-              "type": "string"
-            },
-            {
-              "const": "title",
-              "description": "Embedded Xapian title index (`X/title/xapian`): word-prefix matching on titles.",
-              "type": "string"
-            },
-            {
-              "const": "listing",
-              "description": "Title listing prefix scan (no Xapian index in the archive).",
-              "type": "string"
-            }
-          ]
-        },
-        "SearchHit": {
+        "HitOut": {
           "properties": {
             "archive": {
               "type": "string"
             },
-            "mode": {
-              "$ref": "#/$defs/Mode"
-            },
             "partial": {
-              "description": "True when the hit matched only some of the query terms (OR fallback).",
+              "description": "Present (true) when the hit matched only some of the query words.",
               "type": "boolean"
             },
-            "path": {
-              "description": "Path to pass to `read_article` (canonical, redirects resolved when known).",
-              "type": "string"
-            },
-            "percent": {
-              "description": "Xapian's relevance percentage within the archive (100 = best in that archive).",
-              "format": "uint8",
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "rank": {
-              "description": "1-based position across the whole result list.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
             "score": {
-              "description": "Fused score normalised so the best hit is 1.0.",
+              "description": "Relevance, 1.0 = best hit of this result list.",
               "format": "double",
               "type": "number"
             },
             "snippet": {
-              "description": "Best window of the article text around the query terms (`**term**` marks\nmatches), when requested and extractable.",
+              "description": "Text around the query words (`**word**` marks matches); absent when\n`snippet_chars` is 0 or no text could be extracted.",
               "type": [
                 "string",
                 "null"
@@ -1440,10 +1369,11 @@
               "type": "string"
             },
             "uri": {
-              "description": "`zim://archive/path`.",
+              "description": "Citation `zim://archive/path`: pass it as `path` to `read_article`, `outline` or\n`links`.",
               "type": "string"
             },
-            "word_count": {
+            "words": {
+              "description": "Words in the article, when known.",
               "format": "uint32",
               "minimum": 0,
               "type": [
@@ -1453,46 +1383,30 @@
             }
           },
           "required": [
-            "rank",
-            "archive",
-            "path",
             "title",
             "uri",
-            "score",
-            "percent",
-            "mode",
-            "snippet",
-            "word_count",
-            "partial"
+            "archive",
+            "score"
           ],
           "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
-        "archives_searched": {
-          "description": "Number of archives that were searched (see `list_archives` for names).",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "elapsed_ms": {
+        "approx_matches": {
+          "description": "Per-archive match counts summed, before de-duplication: a rough size of the result\nset, not a count of distinct pages.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
-        "fallback_used": {
-          "description": "OR matches were appended because AND matched fewer than a page.",
-          "type": "boolean"
-        },
         "hits": {
           "items": {
-            "$ref": "#/$defs/SearchHit"
+            "$ref": "#/$defs/HitOut"
           },
           "type": "array"
         },
         "next_cursor": {
-          "description": "Pass back as `cursor` to get the next page; absent on the last page.",
+          "description": "Pass back as `cursor` (with the same query and filters) for the next page; absent\non the last page.",
           "type": [
             "string",
             "null"
@@ -1508,14 +1422,7 @@
         "query": {
           "type": "string"
         },
-        "total_estimate": {
-          "description": "Sum of per-archive match counts (before fusion and de-duplication).",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
         "warnings": {
-          "description": "Archives that were selected but skipped (no usable index) or failed.",
           "items": {
             "type": "string"
           },
@@ -1525,13 +1432,7 @@
       "required": [
         "query",
         "hits",
-        "total_estimate",
-        "next_cursor",
-        "phrases",
-        "fallback_used",
-        "archives_searched",
-        "warnings",
-        "elapsed_ms"
+        "approx_matches"
       ],
       "type": "object"
     },
@@ -1557,6 +1458,22 @@
           },
           "type": "array"
         },
+        "category": {
+          "default": null,
+          "description": "Only archives of this category, e.g. `wikipedia`, `devdocs`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "default": null,
+          "description": "Only archives in this ISO 639-3 language, e.g. `eng`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "limit": {
           "default": 10,
           "description": "Suggestions to return.",
@@ -1577,80 +1494,40 @@
     },
     "outputSchema": {
       "$defs": {
-        "Mode": {
-          "description": "How an archive is searched.",
-          "oneOf": [
-            {
-              "const": "fulltext",
-              "description": "Embedded Xapian full-text index (`X/fulltext/xapian`): BM25 over article bodies.",
-              "type": "string"
-            },
-            {
-              "const": "title",
-              "description": "Embedded Xapian title index (`X/title/xapian`): word-prefix matching on titles.",
-              "type": "string"
-            },
-            {
-              "const": "listing",
-              "description": "Title listing prefix scan (no Xapian index in the archive).",
-              "type": "string"
-            }
-          ]
-        },
-        "SuggestionHit": {
+        "SuggestionOut": {
           "properties": {
             "archive": {
-              "type": "string"
-            },
-            "mode": {
-              "$ref": "#/$defs/Mode"
-            },
-            "path": {
               "type": "string"
             },
             "title": {
               "type": "string"
             },
             "uri": {
+              "description": "Citation `zim://archive/path`: pass it as `path` to `read_article`.",
               "type": "string"
             }
           },
           "required": [
-            "archive",
-            "path",
             "title",
             "uri",
-            "mode"
+            "archive"
           ],
           "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
-        "archives_searched": {
-          "description": "Number of archives that were searched.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "elapsed_ms": {
+        "approx_matches": {
+          "description": "Matching titles across the archives, before the `limit` cut.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
-        },
-        "prefix": {
-          "type": "string"
         },
         "suggestions": {
           "items": {
-            "$ref": "#/$defs/SuggestionHit"
+            "$ref": "#/$defs/SuggestionOut"
           },
           "type": "array"
-        },
-        "total_estimate": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
         },
         "warnings": {
           "items": {
@@ -1660,12 +1537,8 @@
         }
       },
       "required": [
-        "prefix",
         "suggestions",
-        "total_estimate",
-        "archives_searched",
-        "warnings",
-        "elapsed_ms"
+        "approx_matches"
       ],
       "type": "object"
     },

@@ -25,6 +25,12 @@ pub struct SuggestRequest {
     /// such as `devdocs_*`. Empty = every archive.
     #[serde(default)]
     pub archives: Vec<String>,
+    /// Only archives in this ISO 639-3 language, e.g. `eng`.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Only archives of this category, e.g. `wikipedia`, `devdocs`.
+    #[serde(default)]
+    pub category: Option<String>,
     /// Suggestions to return.
     #[serde(default = "default_limit")]
     #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 50)))]
@@ -141,7 +147,11 @@ impl Library {
             ));
         }
         let limit = req.limit.clamp(1, 50);
-        let selection = self.select(&req.archives)?;
+        let selection = self.select_filtered(
+            &req.archives,
+            req.language.as_deref(),
+            req.category.as_deref(),
+        )?;
         let results: Vec<(usize, Result<Run>)> = selection
             .par_iter()
             .map(|&i| (i, run(&self.slots()[i], prefix, limit)))

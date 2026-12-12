@@ -896,6 +896,8 @@ fn library_suggest(
     let res = library.suggest(&zimz_search::SuggestRequest {
         prefix: prefix.to_string(),
         archives: Vec::new(),
+        language: None,
+        category: None,
         limit,
     })?;
     if time {

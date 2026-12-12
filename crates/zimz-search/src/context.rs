@@ -26,6 +26,12 @@ pub struct ContextRequest {
     /// such as `devdocs_*`. Empty = every archive.
     #[serde(default)]
     pub archives: Vec<String>,
+    /// Only archives in this ISO 639-3 language, e.g. `eng`.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Only archives of this category, e.g. `wikipedia`, `devdocs`.
+    #[serde(default)]
+    pub category: Option<String>,
     /// Index to use: `auto` (default) picks the best per archive. Rarely needs changing.
     #[serde(default)]
     pub mode: ModeSelect,
@@ -59,6 +65,8 @@ impl ContextRequest {
         Self {
             query: query.into(),
             archives: Vec::new(),
+            language: None,
+            category: None,
             mode: ModeSelect::Auto,
             budget_chars: default_budget(),
             per_hit_chars: default_per_hit(),
@@ -93,6 +101,9 @@ pub struct ContextResponse {
     pub excerpts: Vec<Excerpt>,
     pub chars_used: usize,
     pub budget_chars: usize,
+    /// More matching articles exist than were returned (limited by `max_hits`, the
+    /// budget, or further search pages): raise those limits or use `search`.
+    pub more_available: bool,
     /// Search hits examined (some may have been skipped: no text, over budget).
     pub hits_considered: usize,
     pub fallback_used: bool,
@@ -276,6 +287,8 @@ impl Library {
         let search = self.search(&SearchRequest {
             query: req.query.clone(),
             archives: req.archives.clone(),
+            language: req.language.clone(),
+            category: req.category.clone(),
             mode: req.mode,
             limit: (max_hits * 2).min(50),
             cursor: None,
@@ -289,6 +302,7 @@ impl Library {
         } else {
             self.pick_excerpts(&search.hits, &req.query, per_hit)
         };
+        let n_picks = picks.len();
         let mut excerpts: Vec<Excerpt> = Vec::new();
         let mut used = 0usize;
         let mut considered = 0usize;
@@ -330,6 +344,7 @@ impl Library {
             excerpts,
             chars_used: used,
             budget_chars: budget,
+            more_available: considered < n_picks || search.next_cursor.is_some(),
             hits_considered: considered,
             fallback_used: search.fallback_used,
             archives_searched: search.archives_searched,

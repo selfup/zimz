@@ -406,6 +406,8 @@ fn suggestions_are_federated_and_exact_titles_first() {
         .suggest(&SuggestRequest {
             prefix: "carbon".into(),
             archives: vec![],
+            language: None,
+            category: None,
             limit: 8,
         })
         .unwrap();
@@ -427,6 +429,8 @@ fn suggestions_are_federated_and_exact_titles_first() {
         .suggest(&SuggestRequest {
             prefix: "blue carbon".into(),
             archives: vec![CLIMATE.into()],
+            language: None,
+            category: None,
             limit: 5,
         })
         .unwrap();
@@ -437,6 +441,8 @@ fn suggestions_are_federated_and_exact_titles_first() {
         .suggest(&SuggestRequest {
             prefix: "Італ".into(),
             archives: vec!["kiwix.wikibooks_be_all".into()],
+            language: None,
+            category: None,
             limit: 5,
         })
         .unwrap();
@@ -447,6 +453,8 @@ fn suggestions_are_federated_and_exact_titles_first() {
             .suggest(&SuggestRequest {
                 prefix: " ".into(),
                 archives: vec![],
+                language: None,
+                category: None,
                 limit: 5
             })
             .is_err()
@@ -767,4 +775,55 @@ fn document_for_snippet_checks_extract_cache_and_avoids_forced_cluster_cache() {
     let second = lib.document_for_snippet(idx, &dirent).unwrap();
     assert!(std::sync::Arc::ptr_eq(&first, &second));
     assert_eq!(lib.extract_cache_stats().hits, before_hits + 1);
+}
+
+#[test]
+fn archives_can_be_selected_by_language_and_category() {
+    let f = lib();
+    let all = f.library.select(&[]).unwrap();
+    // No filters is plain `select`.
+    assert_eq!(f.library.select_filtered(&[], None, None).unwrap(), all);
+    assert_eq!(
+        f.library.select_filtered(&[], Some(" "), Some("")).unwrap(),
+        all
+    );
+
+    let info = f.library.get(CLIMATE).unwrap().info.clone();
+    let lang = info.language.clone().expect("fixture has a language");
+    let first = lang.split(',').next().unwrap().to_uppercase();
+    let picked = f
+        .library
+        .select_filtered(&[CLIMATE.into()], Some(&first), None)
+        .unwrap();
+    assert_eq!(picked.len(), 1, "language match is case-insensitive");
+    if let Some(category) = &info.category {
+        assert!(f.library.select_filtered(&[], None, Some(category)).is_ok());
+    }
+
+    let err = f
+        .library
+        .select_filtered(&[], Some("zzz"), None)
+        .unwrap_err();
+    let Error::Invalid(msg) = err else {
+        panic!("expected Invalid, got {err:?}")
+    };
+    assert!(msg.contains("languages present"), "{msg}");
+    // Filters narrow the explicit selection rather than replacing it.
+    assert!(
+        f.library
+            .select_filtered(&[CLIMATE.into()], Some("zzz"), None)
+            .is_err()
+    );
+
+    // The same filters apply to every retrieval call and are part of the cursor.
+    let mut req = SearchRequest::new("greenhouse gas emissions");
+    req.language = Some("zzz".into());
+    assert!(f.library.search(&req).is_err());
+    let mut page = SearchRequest::new("greenhouse gas emissions");
+    page.archives = vec![CLIMATE.into()];
+    page.limit = 2;
+    let cursor = f.library.search(&page).unwrap().next_cursor.unwrap();
+    page.cursor = Some(cursor);
+    page.language = Some(first);
+    assert!(matches!(f.library.search(&page), Err(Error::BadCursor)));
 }

@@ -182,6 +182,28 @@ impl ArchiveInfo {
             .filter(|n| !n.is_empty())
     }
 
+    /// Whether `language` (an ISO 639-3 code such as `eng`) is one of this archive's
+    /// languages (`fra,eng` has two). Case-insensitive; an empty code matches everything.
+    pub fn matches_language(&self, language: &str) -> bool {
+        let want = language.trim();
+        want.is_empty()
+            || self.language.as_deref().is_some_and(|l| {
+                l.split(',')
+                    .any(|code| code.trim().eq_ignore_ascii_case(want))
+            })
+    }
+
+    /// Whether the archive's `_category:` tag equals `category` (case-insensitive; an
+    /// empty category matches everything).
+    pub fn matches_category(&self, category: &str) -> bool {
+        let want = category.trim();
+        want.is_empty()
+            || self
+                .category
+                .as_deref()
+                .is_some_and(|c| c.eq_ignore_ascii_case(want))
+    }
+
     /// Case-insensitive substring match over the descriptive fields.
     pub fn matches_filter(&self, filter: &str) -> bool {
         let f = filter.trim().to_lowercase();

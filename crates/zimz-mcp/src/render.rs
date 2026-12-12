@@ -95,6 +95,12 @@ pub fn search(r: &SearchResponse) -> String {
     if let Some(c) = &r.next_cursor {
         let _ = writeln!(out, "next_cursor: {c}");
     }
+    if r.hits.is_empty() {
+        out.push_str(
+            "No hits. Try fewer or more general words, drop the quotes, keep or_fallback true, \
+             widen archives/language/category, or call suggest with the start of a title.\n",
+        );
+    }
     warnings(&mut out, &r.warnings);
     out
 }
@@ -184,6 +190,14 @@ pub fn suggest(r: &SuggestResponse) -> String {
             s.path
         );
     }
+    if r.suggestions.is_empty() {
+        let _ = writeln!(
+            out,
+            "No titles start with {:?}. Titles match by word prefix: check the spelling, \
+             or use search for a topic.",
+            r.prefix
+        );
+    }
     warnings(&mut out, &r.warnings);
     out
 }
@@ -193,20 +207,27 @@ pub fn context(r: &ContextResponse) -> String {
     if r.excerpts.is_empty() {
         let _ = writeln!(
             out,
-            "No excerpts found for {:?} in {} archive(s).",
+            "No excerpts found for {:?} in {} archive(s). Try fewer words, remove quotes, \
+             check spelling with suggest, or widen archives/language/category.",
             r.query, r.archives_searched
         );
     } else {
         out.push_str(&zimz_search::render_markdown(r));
         let _ = write!(
             out,
-            "\n\n[{} excerpt(s), {} of {} chars, from {} archive(s){}]\n",
+            "\n\n[{} excerpt(s), {} of {} chars, from {} archive(s){}{}]\n",
             r.excerpts.len(),
             r.chars_used,
             r.budget_chars,
             r.archives_searched,
             if r.fallback_used {
                 "; some excerpts match only part of the query"
+            } else {
+                ""
+            },
+            if r.more_available {
+                "; more matching articles exist: raise max_hits or budget_chars, or use search \
+                 for the list"
             } else {
                 ""
             }
