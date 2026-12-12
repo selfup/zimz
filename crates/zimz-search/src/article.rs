@@ -464,7 +464,7 @@ impl Library {
     /// The archive an entry request addresses: the one named in a `zim://` citation, else
     /// `archive`. Returns its slot index and whether `path` was a citation. A citation and
     /// an explicit `archive` must agree.
-    fn target_slot(&self, archive: &str, path: &str) -> Result<(usize, bool)> {
+    pub(crate) fn target_slot(&self, archive: &str, path: &str) -> Result<(usize, bool)> {
         let cited = path
             .trim()
             .strip_prefix("zim://")

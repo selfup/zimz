@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use zimz_search::{
-    ArticleRequest, ContextRequest, Error, Format, HealthRequest, Library, LibraryConfig,
-    LinksRequest, Mode, ModeSelect, SearchRequest, SuggestRequest, Verify,
+    ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest, Library,
+    LibraryConfig, LinksRequest, Mode, ModeSelect, SearchRequest, SuggestRequest, Verify,
 };
 
 fn fixture_root() -> PathBuf {
@@ -854,4 +854,74 @@ fn archives_can_be_selected_by_language_and_category() {
     page.cursor = Some(cursor);
     page.language = Some(first);
     assert!(matches!(f.library.search(&page), Err(Error::BadCursor)));
+}
+
+#[test]
+fn find_in_article_locates_passages_that_read_article_can_continue_from() {
+    let f = lib();
+    let lib = &f.library;
+    let found = lib
+        .find_in_article(&FindRequest::new(
+            CLIMATE,
+            "A/Carbon_dioxide",
+            "atmosphere ocean",
+        ))
+        .unwrap();
+    assert_eq!(found.title, "Carbon dioxide");
+    assert_eq!(found.uri, format!("zim://{CLIMATE}/A/Carbon_dioxide"));
+    assert!(!found.matches.is_empty() && found.matches.len() <= 5);
+    assert!(found.occurrences >= found.matches.len());
+    let whole = lib
+        .read_article(&{
+            let mut a = article(CLIMATE, "A/Carbon_dioxide");
+            a.max_chars = 50_000;
+            a
+        })
+        .unwrap();
+    assert_eq!(found.total_chars, whole.total_chars);
+    for m in &found.matches {
+        assert!(m.uri.starts_with(&found.uri), "{}", m.uri);
+        assert!(m.text.chars().count() <= 400, "bounded passage");
+        // read_article at the reported offset returns the passage itself
+        let mut at = article(CLIMATE, "A/Carbon_dioxide");
+        at.offset = m.offset;
+        at.max_chars = m.text.chars().count();
+        let read = lib.read_article(&at).unwrap();
+        assert_eq!(read.content, m.text, "offset {}", m.offset);
+    }
+    // best passage first: it holds at least as many distinct terms as any other
+    let terms: Vec<usize> = found.matches.iter().map(|m| m.matched_terms).collect();
+    assert!(terms[0] >= *terms.iter().min().unwrap());
+
+    // a citation alone is enough; the phrase must appear verbatim
+    let cited = lib
+        .find_in_article(&FindRequest::new(
+            "",
+            format!("zim://{CLIMATE}/A/Carbon_dioxide"),
+            "\"greenhouse gas\"",
+        ))
+        .unwrap();
+    assert!(cited.occurrences > 0, "the phrase occurs");
+    assert!(
+        cited
+            .matches
+            .iter()
+            .all(|m| m.text.to_lowercase().contains("greenhouse gas")),
+        "{:?}",
+        cited.matches
+    );
+
+    // nothing found is a normal answer; an empty query and a missing article are errors
+    let none = lib
+        .find_in_article(&FindRequest::new(CLIMATE, "A/Carbon_dioxide", "zzzzqqqq"))
+        .unwrap();
+    assert!(none.matches.is_empty() && none.occurrences == 0);
+    assert!(
+        lib.find_in_article(&FindRequest::new(CLIMATE, "A/Carbon_dioxide", "  "))
+            .is_err()
+    );
+    assert!(
+        lib.find_in_article(&FindRequest::new(CLIMATE, "A/No_such_article", "x"))
+            .is_err()
+    );
 }

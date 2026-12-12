@@ -15,6 +15,7 @@ pub mod article;
 pub mod catalog;
 pub mod context;
 pub mod error;
+pub mod find;
 pub mod fusion;
 pub mod health;
 pub mod library;
@@ -28,6 +29,7 @@ pub use article::{
 pub use catalog::{ArchiveInfo, Mode};
 pub use context::{ContextRequest, ContextResponse, Excerpt, render_markdown};
 pub use error::{Error, Result};
+pub use find::{FindMatch, FindRequest, FindResponse};
 pub use health::{
     ArchiveHealth, CacheStats, ClusterPoolStats, HealthRequest, HealthResponse, Verify,
 };
