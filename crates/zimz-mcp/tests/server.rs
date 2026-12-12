@@ -401,3 +401,154 @@ async fn resources_list_and_read() {
     );
     client.cancel().await.unwrap();
 }
+
+#[tokio::test]
+async fn every_input_property_is_described_and_limits_are_bounded() {
+    let client = connect().await;
+    let tools = client.list_all_tools().await.unwrap();
+    for t in &tools {
+        assert!(t.title.is_some(), "{} has no top-level title", t.name);
+        let props = t.input_schema["properties"].as_object().unwrap();
+        for (name, schema) in props {
+            assert!(
+                schema
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .is_some_and(|d| !d.is_empty()),
+                "{}.{name} has no description",
+                t.name
+            );
+        }
+    }
+    // Limits the server enforces are visible to the model as schema bounds.
+    let bounds = [
+        ("search", "limit", 50),
+        ("search", "snippet_chars", 2000),
+        ("suggest", "limit", 50),
+        ("read_article", "max_chars", 50_000),
+        ("context", "budget_chars", 60_000),
+        ("context", "per_hit_chars", 20_000),
+        ("context", "max_hits", 20),
+        ("links", "limit", 500),
+    ];
+    for (tool, field, max) in bounds {
+        let t = tools.iter().find(|t| t.name == tool).unwrap();
+        assert_eq!(
+            t.input_schema["properties"][field]["maximum"], max,
+            "{tool}.{field}"
+        );
+    }
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn section_accepts_an_outline_index_and_citations_work_without_archive() {
+    let client = connect().await;
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "A/Carbon_dioxide", "section": 0}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert!(r.structured_content.unwrap()["section"].is_string());
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "A/Carbon_dioxide", "sections": [0, "Carbon dioxide"]}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+
+    let citation = format!("zim://{CLIMATE}/A/Carbon_dioxide");
+    let r = call(&client, "outline", json!({"path": citation})).await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert_eq!(r.structured_content.unwrap()["archive"], CLIMATE);
+    let r = call(&client, "links", json!({"path": citation, "limit": 3})).await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert_eq!(
+        r.structured_content.unwrap()["links"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    // A citation and an archive that disagree are an error, not a silent pick.
+    let r = call(
+        &client,
+        "outline",
+        json!({"archive": "small", "path": citation}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(
+        text_of(&r).contains("differs from the citation"),
+        "{}",
+        text_of(&r)
+    );
+    // Without a citation the archive is required, and the error says so.
+    let r = call(&client, "links", json!({"path": "A/Carbon_dioxide"})).await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(
+        text_of(&r).contains("archive is required"),
+        "{}",
+        text_of(&r)
+    );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn errors_carry_candidates_and_next_steps() {
+    let client = connect().await;
+    // A fragment of a real name lists the archives that contain it.
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": "clim", "path": "x"}),
+    )
+    .await;
+    // `clim` is a valid unique prefix or stem match only if the library resolves it; either
+    // way the error must name real archives or point at list_archives.
+    if r.is_error == Some(true) {
+        let t = text_of(&r);
+        assert!(t.contains(CLIMATE) || t.contains("list_archives"), "{t}");
+    }
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": "no_such_archive", "path": "x"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    let t = text_of(&r);
+    assert!(
+        t.contains("no archive matches") && t.contains("list_archives"),
+        "{t}"
+    );
+
+    // A mistyped title lists similar titles from that archive.
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "Carbon_dioxid"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    let t = text_of(&r);
+    assert!(
+        t.contains("not found") && t.contains("Similar titles"),
+        "{t}"
+    );
+    assert!(t.contains("Carbon dioxide"), "{t}");
+
+    let r = call(
+        &client,
+        "search",
+        json!({"query": "carbon", "cursor": "bogus"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("omit cursor"), "{}", text_of(&r));
+    client.cancel().await.unwrap();
+}

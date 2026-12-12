@@ -27,31 +27,89 @@ pub enum Format {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArticleRequest {
-    /// Archive name; optional when path is a full zim:// citation.
+    /// Archive name from `list_archives` or a search hit. Optional when `path` is a
+    /// `zim://` citation; if both are given they must name the same archive.
     #[serde(default)]
     pub archive: String,
-    /// Article path from a search hit, a `zim://` URI, or a title.
+    /// A `zim://archive/Path#Section` citation from a search, context or links result, a
+    /// path such as `Carbon_dioxide`, or an exact article title. Empty (with `archive`)
+    /// reads the archive's main page.
     pub path: String,
+    /// `markdown` (default): headings, lists, tables and `zim://` links. `text`: plain
+    /// prose. `html`: the stored HTML (large; no sections).
     #[serde(default)]
     pub format: Format,
-    /// Maximum characters returned (default 8000). The outline is included whenever the
-    /// article is longer, so a follow-up call can ask for one `section`.
+    /// Maximum characters returned (default 8000, about 4 per token; the MCP server caps
+    /// it at 50000). The outline is included whenever the article is longer, so a
+    /// follow-up call can ask for one `section`.
     #[serde(default = "default_max_chars")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 50_000)))]
     pub max_chars: usize,
     /// Character offset to continue from (use `next_offset` of the previous call).
     #[serde(default)]
     pub offset: usize,
-    /// Return only this section: its index from the outline or (a prefix of) its title.
-    #[serde(default)]
+    /// Return only this section: its `index` from `outline` (a number) or its heading
+    /// (case-insensitive; exact, then prefix, then substring match). Markdown only.
+    #[serde(default, deserialize_with = "de_opt_name")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "name_or_index_schema"))]
     pub section: Option<String>,
-    /// Read these sections in order as Markdown passages sharing max_chars.
-    /// Continue a passage by reading its URI with its next_offset.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Read several sections (indexes or headings) in order as Markdown passages sharing
+    /// `max_chars`. Each passage has its own `uri` and `next_offset`; resume one by
+    /// reading its URI with that offset. Do not combine with `section` or a `#fragment`.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "de_names"
+    )]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "names_or_indexes_schema"))]
     pub sections: Vec<String>,
 }
 
 fn default_max_chars() -> usize {
     8000
+}
+
+/// A section name or its numeric index (outline output makes numbers natural for agents).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NameOrIndex {
+    Index(u64),
+    Name(String),
+}
+
+impl From<NameOrIndex> for String {
+    fn from(v: NameOrIndex) -> Self {
+        match v {
+            NameOrIndex::Index(i) => i.to_string(),
+            NameOrIndex::Name(n) => n,
+        }
+    }
+}
+
+fn de_opt_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(Option::<NameOrIndex>::deserialize(d)?.map(Into::into))
+}
+
+fn de_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(Vec::<NameOrIndex>::deserialize(d)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+#[cfg(feature = "schema")]
+fn name_or_index_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [{"type": "integer", "minimum": 0}, {"type": "string"}]
+    })
+}
+
+#[cfg(feature = "schema")]
+fn names_or_indexes_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "array",
+        "items": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string"}]}
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,11 +181,17 @@ pub struct OutlineResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LinksRequest {
+    /// Archive name. Optional when `path` is a `zim://` citation; if both are given they
+    /// must name the same archive.
+    #[serde(default)]
     pub archive: String,
+    /// A `zim://` citation, a path such as `Carbon_dioxide`, or an exact article title.
     pub path: String,
     /// Links per page (default 100, max 500).
     #[serde(default = "default_links_limit")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 500)))]
     pub limit: usize,
+    /// Links to skip; use `next_offset` of the previous response.
     #[serde(default)]
     pub offset: usize,
 }
@@ -322,23 +386,7 @@ fn raw_article(
 
 impl Library {
     pub fn read_article(&self, req: &ArticleRequest) -> Result<ArticleResponse> {
-        let uri_archive = req
-            .path
-            .trim()
-            .strip_prefix("zim://")
-            .map(|s| s.split('/').next().unwrap_or(s));
-        let archive = uri_archive.unwrap_or(&req.archive);
-        let idx = self
-            .slot_index(archive)
-            .ok_or_else(|| Error::NoSuchArchive(archive.to_string()))?;
-        if uri_archive.is_some()
-            && !req.archive.is_empty()
-            && self.slot_index(&req.archive) != Some(idx)
-        {
-            return Err(Error::Invalid(
-                "archive differs from the citation's archive".into(),
-            ));
-        }
+        let (idx, is_citation) = self.target_slot(&req.archive, &req.path)?;
         let slot = &self.slots()[idx];
         let resolved = slot.resolve_entry(&req.path)?;
         let max_chars = req.max_chars;
@@ -360,12 +408,7 @@ impl Library {
         }
 
         let doc = self.document(idx, &resolved.dirent)?;
-        let selected = selected_section(
-            &doc,
-            req.section.as_deref(),
-            fragment,
-            uri_archive.is_some(),
-        )?;
+        let selected = selected_section(&doc, req.section.as_deref(), fragment, is_citation)?;
         let passages = read_passages(&doc, &uri, req)?;
         let (content, total, next) = if passages.is_empty() {
             let body = match selected {
@@ -418,10 +461,39 @@ impl Library {
         })
     }
 
-    pub fn outline(&self, archive: &str, path: &str) -> Result<OutlineResponse> {
+    /// The archive an entry request addresses: the one named in a `zim://` citation, else
+    /// `archive`. Returns its slot index and whether `path` was a citation. A citation and
+    /// an explicit `archive` must agree.
+    fn target_slot(&self, archive: &str, path: &str) -> Result<(usize, bool)> {
+        let cited = path
+            .trim()
+            .strip_prefix("zim://")
+            .map(|s| s.split('/').next().unwrap_or(s));
+        let name = match cited {
+            Some(name) => name,
+            None if archive.is_empty() => {
+                return Err(Error::Invalid(
+                    "archive is required unless path is a zim:// citation \
+                     (take the archive name from list_archives or a search hit)"
+                        .into(),
+                ));
+            }
+            None => archive,
+        };
         let idx = self
-            .slot_index(archive)
-            .ok_or_else(|| Error::NoSuchArchive(archive.to_string()))?;
+            .slot_index(name)
+            .ok_or_else(|| Error::NoSuchArchive(name.to_string()))?;
+        if cited.is_some() && !archive.is_empty() && self.slot_index(archive) != Some(idx) {
+            return Err(Error::Invalid(format!(
+                "archive {archive:?} differs from the citation's archive {name:?}; \
+                 pass the citation alone or a matching archive"
+            )));
+        }
+        Ok((idx, cited.is_some()))
+    }
+
+    pub fn outline(&self, archive: &str, path: &str) -> Result<OutlineResponse> {
+        let (idx, _) = self.target_slot(archive, path)?;
         let slot = &self.slots()[idx];
         let resolved = slot.resolve_entry(path)?;
         let doc = self.document(idx, &resolved.dirent)?;
@@ -438,9 +510,7 @@ impl Library {
     }
 
     pub fn links(&self, req: &LinksRequest) -> Result<LinksResponse> {
-        let idx = self
-            .slot_index(&req.archive)
-            .ok_or_else(|| Error::NoSuchArchive(req.archive.clone()))?;
+        let (idx, _) = self.target_slot(&req.archive, &req.path)?;
         let slot = &self.slots()[idx];
         let resolved = slot.resolve_entry(&req.path)?;
         let doc = self.document(idx, &resolved.dirent)?;
@@ -534,6 +604,23 @@ mod tests {
             let (rest, _, _) = char_window(body, p.next_offset.unwrap(), usize::MAX);
             assert_eq!(p.content + &rest, body);
         }
+    }
+
+    #[test]
+    fn sections_accept_outline_indexes_or_headings() {
+        let req: ArticleRequest = serde_json::from_value(serde_json::json!({
+            "path": "p", "section": 2, "sections": [0, "Intro"],
+        }))
+        .unwrap();
+        assert_eq!(req.section.as_deref(), Some("2"));
+        assert_eq!(req.sections, ["0", "Intro"]);
+        let req: ArticleRequest =
+            serde_json::from_value(serde_json::json!({"path": "p", "section": "Intro"})).unwrap();
+        assert_eq!(req.section.as_deref(), Some("Intro"));
+        assert_eq!(req.sections.len(), 0);
+        let req: ArticleRequest =
+            serde_json::from_value(serde_json::json!({"path": "p", "section": null})).unwrap();
+        assert_eq!(req.section, None);
     }
 
     #[test]

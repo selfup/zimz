@@ -27,9 +27,11 @@ pub enum Verify {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HealthRequest {
-    /// One archive (name, uuid, file stem or glob); empty = every archive.
+    /// One archive (name, uuid, file stem or glob); omit for every archive.
     #[serde(default)]
     pub archive: Option<String>,
+    /// `none` (default): report indexes and caches only. `quick`: also check structure
+    /// (seconds). `full`: also checksum the whole file (minutes; refused over HTTP).
     #[serde(default)]
     pub verify: Verify,
 }

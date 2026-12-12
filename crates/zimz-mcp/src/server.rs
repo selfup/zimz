@@ -18,31 +18,27 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use zimz_search::{
-    ArchiveInfo, ArticleRequest, ContextRequest, Format, HealthRequest, Library, LinksRequest,
-    ScanFailure, SearchRequest, SuggestRequest,
+    ArchiveInfo, ArticleRequest, ContextRequest, Error, Format, HealthRequest, Library,
+    LinksRequest, ScanFailure, SearchRequest, SuggestRequest,
 };
 
 use crate::render;
 
-/// Shown to the client at `initialize`; tells the agent how to use the tools.
-pub const INSTRUCTIONS: &str = "zimz serves offline ZIM archives (Wikipedia, DevDocs, Gutenberg, \
-LibreTexts, ...). Start with `context` for a question: it searches every archive and returns \
-the most relevant excerpts with `zim://archive/path#Section` citations, packed under a \
-character budget. Use `search` when you want a ranked list to choose from: words are ANDed \
-and stemmed, a \"quoted phrase\" must appear in that order in the article, hits flagged \
-`partial` matched only some words (added when the strict search fell short), and \
-`next_cursor` fetches the next page. Pass a citation unchanged as the `path` of `read_article`, \
-or give the hit's `archive` and `path`. Compare headings with `sections` under one `max_chars` \
-budget. Each passage can be resumed at its URI with its `next_offset`. \
-`suggest` completes titles, `outline` and `links` help you navigate an article, \
-`list_archives` shows what is available and `archive_health` diagnoses indexes and caches. \
-Restrict `archives` to relevant names or globs (e.g. `devdocs_*`) to save time. Cite sources \
-by their `zim://` URI.";
+/// Shown to the client at `initialize`; tells the agent how to use the tools. Each tool
+/// description repeats its own routing advice, because not every client shows this text.
+pub const INSTRUCTIONS: &str = "zimz serves offline ZIM archives (Wikipedia, DevDocs, \
+Gutenberg, LibreTexts, ...). For a question call `context` first: it returns the most relevant \
+excerpts with `zim://archive/path#Section` citations. Use `search` for a ranked list or paging, \
+`suggest` when you know the start of a title, and `outline` plus `read_article` (with `section`) \
+for long documents; pass a citation unchanged as `path`. Narrow with `archives` (names or globs \
+such as `devdocs_*`) to save time. Output is truncated at limits and says how to continue. \
+Cite sources by their `zim://` URI.";
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListArchivesParams {
-    /// Case-insensitive substring matched against name, title, description, language,
-    /// category and tags. Omit to list everything.
+    /// Case-insensitive substring matched against name, title, description, creator,
+    /// flavour, language, category and tags, e.g. `rust` or `wikipedia`. Omit to list
+    /// everything.
     #[serde(default)]
     pub filter: Option<String>,
 }
@@ -57,9 +53,12 @@ pub struct ListArchivesResponse {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct EntryParams {
-    /// Archive name from `list_archives` or a search hit.
+    /// Archive name from `list_archives` or a search hit. Optional when `path` is a
+    /// `zim://` citation; if both are given they must name the same archive.
+    #[serde(default)]
     pub archive: String,
-    /// Article path from a search hit, a `zim://` URI, or a title.
+    /// A `zim://archive/Path#Section` citation from a search, context or links result, a
+    /// path such as `Carbon_dioxide`, or an exact article title.
     pub path: String,
 }
 
@@ -95,10 +94,11 @@ impl std::fmt::Debug for ZimServer {
     }
 }
 
-/// A tool result carrying both a text rendering and the structured JSON. Library
-/// errors become tool-level errors (`isError`) so the model can read and correct them.
+/// A tool result carrying both a text rendering and the structured JSON. Library errors
+/// (already turned into guidance by [`guide`]) become tool-level errors (`isError`) so the
+/// model can read and correct them.
 fn respond<T: Serialize>(
-    result: zimz_search::Result<T>,
+    result: Result<T, String>,
     text: impl FnOnce(&T) -> String,
 ) -> Result<CallToolResult, McpError> {
     match result {
@@ -110,10 +110,76 @@ fn respond<T: Serialize>(
             r.content = vec![ContentBlock::text(rendered)];
             Ok(r)
         }
-        Err(e) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-            "error: {e}"
+        Err(msg) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+            "error: {msg}"
         ))])),
     }
+}
+
+/// Turn a library error into text an agent can act on: what failed plus the next step,
+/// with candidates when the library can supply them. Runs on the blocking pool because
+/// the title lookup reads archives.
+fn guide(lib: &Library, e: &Error) -> String {
+    match e {
+        Error::NoSuchArchive(name) => {
+            let needle = name.to_lowercase();
+            let near: Vec<&str> = lib
+                .archives()
+                .map(|a| a.name.as_str())
+                .filter(|n| !needle.is_empty() && n.to_lowercase().contains(&needle))
+                .take(8)
+                .collect();
+            let total = lib.len();
+            if near.is_empty() {
+                format!("{e}. Call list_archives to see the {total} available archive name(s)")
+            } else {
+                format!(
+                    "{e}. Archive names containing that text: {}. Call list_archives for all {total}",
+                    near.join(", ")
+                )
+            }
+        }
+        Error::NoSuchEntry { archive, path } => {
+            let similar = similar_titles(lib, archive, path);
+            if similar.is_empty() {
+                format!(
+                    "{e}. Find the right title with suggest (prefix) or search (restricted to \
+                     this archive)"
+                )
+            } else {
+                format!(
+                    "{e}. Similar titles: {}. Use suggest or search to find the right path",
+                    similar.join(", ")
+                )
+            }
+        }
+        _ => e.to_string(),
+    }
+}
+
+/// Up to five titles in `archive` that start like `path` (a typo in the tail is common,
+/// so retry with the first word and its first four letters).
+fn similar_titles(lib: &Library, archive: &str, path: &str) -> Vec<String> {
+    let tail = path.rsplit('/').next().unwrap_or(path);
+    let words = tail.replace('_', " ");
+    let first = words.split_whitespace().next().unwrap_or_default();
+    let stub: String = first.chars().take(4).collect();
+    for prefix in [words.trim(), first, &stub] {
+        if prefix.is_empty() {
+            continue;
+        }
+        let req = SuggestRequest {
+            prefix: prefix.to_string(),
+            archives: vec![archive.to_string()],
+            limit: 5,
+        };
+        if let Ok(r) = lib.suggest(&req)
+            && !r.suggestions.is_empty()
+        {
+            return r.suggestions.into_iter().map(|s| s.title).collect();
+        }
+    }
+    Vec::new()
 }
 
 impl ZimServer {
@@ -158,11 +224,19 @@ impl ZimServer {
     }
 }
 
+/// Largest `read_article.max_chars` a tool call may request (the schema states it).
+const MAX_ARTICLE_CHARS: usize = 50_000;
+/// Largest `context.budget_chars` a tool call may request (the schema states it).
+const MAX_CONTEXT_CHARS: usize = 60_000;
+/// Largest `search.snippet_chars` a tool call may request (the schema states it).
+const MAX_SNIPPET_CHARS: usize = 2_000;
+
 #[tool_router]
 impl ZimServer {
     #[tool(
         name = "list_archives",
-        description = "List the ZIM archives in the library with their language, size, article counts, index availability and search mode. Use the returned `name` in other tools.",
+        title = "List archives",
+        description = "List the offline ZIM archives with name, title, language, size, article counts and search mode. Call it when you need an exact archive `name` (for the `archives` filter of other tools, or `archive` of read_article), or to see what topics are available. Not needed for an ordinary question: `context` and `search` already cover every archive.",
         annotations(title = "List archives", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<ListArchivesResponse>()
     )]
@@ -178,35 +252,44 @@ impl ZimServer {
 
     #[tool(
         name = "search",
-        description = "Full-text search across the selected archives (all by default). Terms are ANDed and stemmed per archive language; quote a phrase (\"borrow checker\") to require the exact word order, verified in the article text. Rankings are fused across archives and exact title matches are boosted. When AND matches fewer than a page, OR matches are appended and flagged `partial`. Returns paths for `read_article`, snippets and a `next_cursor`.",
+        title = "Search archives",
+        description = "Ranked full-text search that returns a list of hits (title, `zim://` citation, snippet) to choose from, with `next_cursor` for more. Use it for \"find pages about X\", comparing sources or paging; to answer a question prefer `context`, which returns the text itself; for a known title `suggest` is cheaper. Words are ANDed and stemmed; quote a phrase (\"borrow checker\") to require that word order. When fewer than a page match every word, partial matches are appended and flagged `partial`. Pass a hit's `uri` as `path` of read_article.",
         annotations(title = "Search archives", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::SearchResponse>()
     )]
     async fn search(
         &self,
-        Parameters(req): Parameters<SearchRequest>,
+        Parameters(mut req): Parameters<SearchRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self.blocking(move |lib| lib.search(&req)).await?;
+        req.snippet_chars = req.snippet_chars.min(MAX_SNIPPET_CHARS);
+        let r = self
+            .blocking(move |lib| lib.search(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::search)
     }
 
     #[tool(
         name = "read_article",
-        description = "Read an article or follow a cited passage by passing its zim:// URI as path. Select one section or compare several with sections (Markdown passages in request order sharing max_chars). Continue any passage with its URI and next_offset. Whole articles also support text and raw HTML.",
+        title = "Read article",
+        description = "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first.",
         annotations(title = "Read article", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::ArticleResponse>()
     )]
     async fn read_article(
         &self,
-        Parameters(req): Parameters<ArticleRequest>,
+        Parameters(mut req): Parameters<ArticleRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self.blocking(move |lib| lib.read_article(&req)).await?;
+        req.max_chars = req.max_chars.min(MAX_ARTICLE_CHARS);
+        let r = self
+            .blocking(move |lib| lib.read_article(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::article)
     }
 
     #[tool(
         name = "outline",
-        description = "Heading tree of an article with the size of each section, to pick a `section` for `read_article`.",
+        title = "Article outline",
+        description = "Heading tree of one article with the size of each section and a citation per section, without the text. Use it before read_article on anything long (a read was `truncated`, or it is a book) to choose a `section`. Takes the same `path`/`archive` as read_article: a `zim://` citation alone is enough.",
         annotations(title = "Article outline", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::OutlineResponse>()
     )]
@@ -215,14 +298,15 @@ impl ZimServer {
         Parameters(p): Parameters<EntryParams>,
     ) -> Result<CallToolResult, McpError> {
         let r = self
-            .blocking(move |lib| lib.outline(&p.archive, &p.path))
+            .blocking(move |lib| lib.outline(&p.archive, &p.path).map_err(|e| guide(lib, &e)))
             .await?;
         respond(r, render::outline)
     }
 
     #[tool(
         name = "suggest",
-        description = "Complete a title prefix across the selected archives (type-ahead over the title indexes). Good for finding the exact article name before `read_article`.",
+        title = "Suggest titles",
+        description = "Type-ahead over article titles: give the beginning of a title (\"Carbon d\") and get matching titles with their paths across the archives. Cheapest way to find an exact article when you know or can guess its name; use `search` for topics and `context` for questions. Matches word prefixes of titles only; there are no snippets.",
         annotations(title = "Suggest titles", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::SuggestResponse>()
     )]
@@ -230,27 +314,34 @@ impl ZimServer {
         &self,
         Parameters(req): Parameters<SuggestRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self.blocking(move |lib| lib.suggest(&req)).await?;
+        let r = self
+            .blocking(move |lib| lib.suggest(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::suggest)
     }
 
     #[tool(
         name = "context",
-        description = "One-call retrieval for a question: search all selected archives, take the most relevant section of each top hit and pack the excerpts under `budget_chars`, each with a `zim://archive/path#section` citation. Use `read_article` on a citation for more.",
+        title = "Gather context",
+        description = "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source, and `search` for a ranked list or paging.",
         annotations(title = "Gather context", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::ContextResponse>()
     )]
     async fn context(
         &self,
-        Parameters(req): Parameters<ContextRequest>,
+        Parameters(mut req): Parameters<ContextRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self.blocking(move |lib| lib.context(&req)).await?;
+        req.budget_chars = req.budget_chars.min(MAX_CONTEXT_CHARS);
+        let r = self
+            .blocking(move |lib| lib.context(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::context)
     }
 
     #[tool(
         name = "links",
-        description = "Internal links of an article (anchor text, target path and title, whether the target exists), for browsing from one article to related ones.",
+        title = "Article links",
+        description = "Outgoing internal links of one article: anchor text, target title and citation, and whether the target exists in the archive. Use it to follow related pages from an article you already know; for topic discovery use `search`. Articles can have hundreds of links, so page with `limit` and `offset`. Takes the same `path`/`archive` as read_article.",
         annotations(title = "Article links", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::LinksResponse>()
     )]
@@ -258,14 +349,17 @@ impl ZimServer {
         &self,
         Parameters(req): Parameters<LinksRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self.blocking(move |lib| lib.links(&req)).await?;
+        let r = self
+            .blocking(move |lib| lib.links(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::links)
     }
 
     #[tool(
         name = "archive_health",
-        description = "Diagnostics: index presence and coverage, cache statistics, scan failures, and optional structural (`quick`) or full checksum (`full`, slow) verification.",
-        annotations(title = "Archive health", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
+        title = "Archive diagnostics",
+        description = "Maintenance diagnostics, not needed to answer questions. Use when searches unexpectedly return nothing for an archive, to see whether it has a full-text index and how much of it is indexed, or to verify file integrity (`quick` checks structure in seconds; `full` checksums the whole file, takes minutes and is refused over HTTP).",
+        annotations(title = "Archive diagnostics", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<zimz_search::HealthResponse>()
     )]
     async fn archive_health(
@@ -277,7 +371,9 @@ impl ZimServer {
                 "error: `verify: full` is disabled on this transport (it reads whole archives); use `verify: quick`",
             )]));
         }
-        let r = self.blocking(move |lib| lib.health(&req)).await?;
+        let r = self
+            .blocking(move |lib| lib.health(&req).map_err(|e| guide(lib, &e)))
+            .await?;
         respond(r, render::health)
     }
 }
