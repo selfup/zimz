@@ -10,43 +10,13 @@
 
 #![cfg(any(feature = "zstd-c", feature = "zstd-pure"))]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-
 use zimz_core::header::{HEADER_SIZE, MAGIC};
 use zimz_core::source::MemorySource;
 use zimz_core::{Archive, Error, OpenConfig};
-
-struct Tracking;
-
-thread_local! {
-    static LARGEST: Cell<usize> = const { Cell::new(0) };
-}
-
-// SAFETY: forwards every call to the system allocator unchanged.
-unsafe impl GlobalAlloc for Tracking {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
-        unsafe { System.alloc_zeroed(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let _ = LARGEST.try_with(|l| l.set(l.get().max(new_size)));
-        unsafe { System.realloc(ptr, layout, new_size) }
-    }
-}
+use zimz_testkit::alloc::{CountingAlloc, measure};
 
 #[global_allocator]
-static ALLOCATOR: Tracking = Tracking;
+static ALLOCATOR: CountingAlloc = CountingAlloc;
 
 /// Build a minimal valid ZIM with `entry_count` directory pointers (all pointing to one
 /// content entry at cluster 0, blob 0) whose cluster 0 is `cluster_bytes`.
@@ -110,27 +80,25 @@ fn a_huge_claimed_table_does_not_allocate_before_the_data_arrives() {
         Archive::from_source_with(Box::new(MemorySource::new(zim)), OpenConfig::default()).unwrap();
     let entry = archive.entry(0).unwrap();
 
-    LARGEST.with(|l| l.set(0));
-    let data_res = archive.item_data(&entry);
-    let largest_data = LARGEST.with(Cell::get);
+    let (data_res, data_stats) = measure(|| archive.item_data(&entry));
     assert!(
         matches!(data_res, Err(Error::Corrupt(_))),
         "expected Corrupt for short cluster, got {data_res:?}"
     );
     assert!(
-        largest_data < 1 << 20,
-        "item_data reserved {largest_data} bytes for a 20-byte cluster"
+        data_stats.max_single < 1 << 20,
+        "item_data reserved {} bytes for a 20-byte cluster",
+        data_stats.max_single
     );
 
-    LARGEST.with(|l| l.set(0));
-    let size_res = archive.item_size(&entry);
-    let largest_size = LARGEST.with(Cell::get);
+    let (size_res, size_stats) = measure(|| archive.item_size(&entry));
     assert!(
         matches!(size_res, Err(Error::Corrupt(_))),
         "expected Corrupt for short cluster, got {size_res:?}"
     );
     assert!(
-        largest_size < 1 << 20,
-        "item_size reserved {largest_size} bytes for a 20-byte cluster"
+        size_stats.max_single < 1 << 20,
+        "item_size reserved {} bytes for a 20-byte cluster",
+        size_stats.max_single
     );
 }

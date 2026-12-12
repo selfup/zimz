@@ -121,6 +121,8 @@ zimz check   file.zim --checksum
 scripts/fetch-fixtures.sh            # openzim/zim-testing-suite samples (gitignored; needs uv)
 cargo test --workspace               # unit, fixture, property, CLI and MCP end-to-end tests
 ZIMZ_TEST_ZIM_DIR=~/zims cargo test --workspace   # also the local-library tests
+ZIMZ_REQUIRE_FIXTURES=1 cargo test --workspace    # missing fixtures fail instead of skipping (CI sets this)
+ZIMZ_UPDATE_SNAPSHOTS=1 cargo test --workspace    # accept new golden files / work baselines
 uv run scripts/search_parity.py …    # python-libzim oracles (see docs/P2-glass-reader.md)
 scripts/bench.sh ~/zims              # all three bench harnesses -> docs/bench-<date>.md
 cargo bench -p zimz-core             # criterion micro-benches (self-contained, no fixtures)

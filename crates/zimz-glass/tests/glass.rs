@@ -5,7 +5,7 @@
 //! plus term-level comparison with `xapian-delve` when it is installed.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use zimz_glass::search::{Op, Query, search};
@@ -15,13 +15,7 @@ const FLAVOURS: [&str; 3] = ["withns", "nons", "noTitleListingV0"];
 const FIXTURE: &str = "wikipedia_en_climate_change_mini_2024-06.zim";
 
 fn fixtures_dir() -> Option<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zim-testing-suite/data");
-    if dir.is_dir() {
-        Some(dir)
-    } else {
-        eprintln!("skipping: fixtures not found (run scripts/fetch-fixtures.sh)");
-        None
-    }
+    zimz_testkit::fixtures::data_dir()
 }
 
 /// Bytes of an embedded index of a fixture archive.

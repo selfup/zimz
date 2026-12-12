@@ -31,6 +31,7 @@ pub mod search;
 pub mod suggest;
 pub mod table;
 pub mod version;
+pub mod work;
 
 pub use analyzer::Analyzer;
 pub use db::GlassDb;

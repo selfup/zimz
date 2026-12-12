@@ -144,15 +144,7 @@ async fn tool_list_is_complete_annotated_and_matches_snapshot() {
     sorted.sort_by(|a, b| a.name.cmp(&b.name));
     let rendered = serde_json::to_string_pretty(&sorted).unwrap();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/tools.json");
-    if std::env::var_os("ZIMZ_UPDATE_SNAPSHOTS").is_some() || !path.exists() {
-        std::fs::write(&path, format!("{rendered}\n")).unwrap();
-    }
-    let expected = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        expected.trim_end(),
-        rendered,
-        "tool schemas changed; rerun with ZIMZ_UPDATE_SNAPSHOTS=1 to accept"
-    );
+    zimz_testkit::snapshot::assert_matches(&path, &rendered, "tool schemas");
     client.cancel().await.unwrap();
 }
 

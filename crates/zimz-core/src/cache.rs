@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use lru::LruCache;
@@ -19,6 +20,8 @@ struct ClusterInner {
 /// LRU of decoded clusters bounded by a byte budget.
 pub(crate) struct ClusterCache {
     inner: Mutex<ClusterInner>,
+    hits: AtomicU64,
+    misses: AtomicU64,
 }
 
 impl ClusterCache {
@@ -29,11 +32,33 @@ impl ClusterCache {
                 bytes: 0,
                 budget,
             }),
+            hits: AtomicU64::new(0),
+            misses: AtomicU64::new(0),
         }
     }
 
+    /// Look a cluster up, counting the lookup as a hit or a miss.
     pub fn get(&self, index: u32) -> Option<Arc<ClusterData>> {
-        self.inner.lock().ok()?.map.get(&index).cloned()
+        let found = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|mut i| i.map.get(&index).cloned());
+        let counter = if found.is_some() {
+            &self.hits
+        } else {
+            &self.misses
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+        found
+    }
+
+    /// `(hits, misses)` of [`ClusterCache::get`] so far.
+    pub fn lookups(&self) -> (u64, u64) {
+        (
+            self.hits.load(Ordering::Relaxed),
+            self.misses.load(Ordering::Relaxed),
+        )
     }
 
     pub fn insert(&self, index: u32, data: Arc<ClusterData>) {
@@ -108,6 +133,8 @@ impl StreamedClusters {
 /// LRU of parsed directory entries.
 pub(crate) struct DirentCache {
     inner: Mutex<LruCache<u32, Arc<Dirent>>>,
+    hits: AtomicU64,
+    misses: AtomicU64,
 }
 
 impl DirentCache {
@@ -115,11 +142,34 @@ impl DirentCache {
         let cap = NonZeroUsize::new(entries.max(1)).expect("non-zero");
         Self {
             inner: Mutex::new(LruCache::new(cap)),
+            hits: AtomicU64::new(0),
+            misses: AtomicU64::new(0),
         }
     }
 
+    /// Look an entry up, counting the lookup as a hit or a miss.
     pub fn get(&self, index: u32) -> Option<Arc<Dirent>> {
-        self.inner.lock().ok()?.get(&index).cloned()
+        let found = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|mut m| m.get(&index).cloned());
+        let counter = if found.is_some() {
+            &self.hits
+        } else {
+            &self.misses
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+        found
+    }
+
+    /// `(hits, misses, entries)`.
+    pub fn stats(&self) -> (u64, u64, usize) {
+        (
+            self.hits.load(Ordering::Relaxed),
+            self.misses.load(Ordering::Relaxed),
+            self.inner.lock().map_or(0, |m| m.len()),
+        )
     }
 
     pub fn insert(&self, index: u32, d: Arc<Dirent>) {

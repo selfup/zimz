@@ -5,7 +5,6 @@
 //! `glass_cursor.cc`). All tables of a single-file database share one block-number
 //! space: block `n` lives at byte `n * block_size` of the database.
 
-use std::cell::Cell;
 use std::io::Read;
 
 use crate::version::RootInfo;
@@ -23,16 +22,12 @@ const I_FIRST_BIT: u8 = 0x20;
 const ITEM_SIZE_MASK: u16 = 0x1fff;
 pub const MAX_KEY_LEN: usize = 255;
 
-thread_local! {
-    static DESCENTS: Cell<u64> = const { Cell::new(0) };
-}
-
 /// Root-to-leaf descents ([`Cursor::find_entry`] calls) made by the current thread so far.
 /// A diagnostic for tests and profiling: each descent touches one block per tree level,
 /// which is what dominates a query that looks up many keys.
 #[doc(hidden)]
 pub fn descents() -> u64 {
-    DESCENTS.with(Cell::get)
+    crate::work::now().descents
 }
 
 fn read2(b: &[u8], at: usize) -> Result<usize> {
@@ -186,6 +181,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn block(&self, n: u32, expected_level: usize) -> Result<&'a [u8]> {
+        crate::work::block();
         let start = (n as usize)
             .checked_mul(self.block_size)
             .ok_or_else(|| Error::corrupt("block number overflow"))?;
@@ -227,7 +223,7 @@ impl<'a> Cursor<'a> {
             self.after_end = true;
             return Ok(false);
         }
-        DESCENTS.with(|d| d.set(d.get().wrapping_add(1)));
+        crate::work::descent();
         let (key, truncated) = if key.len() > MAX_KEY_LEN {
             (&key[..MAX_KEY_LEN], true)
         } else {
@@ -259,6 +255,7 @@ impl<'a> Cursor<'a> {
     /// falls inside the leaf block the cursor is already on, only that block is searched;
     /// otherwise this is a full descent. The result is always the same as `find_entry`'s.
     pub fn seek(&mut self, key: &[u8]) -> Result<bool> {
+        crate::work::seek();
         if self.positioned && !self.after_end && !self.empty && key.len() <= MAX_KEY_LEN {
             let p = self.leaf()?;
             let dir_end = Self::dir_end(p);
@@ -270,6 +267,7 @@ impl<'a> Cursor<'a> {
             {
                 let (c, exact) = Self::find_in_leaf(p, key)?;
                 if c >= DIR_START {
+                    crate::work::seek_in_leaf();
                     self.levels[0].c = c;
                     return Ok(exact);
                 }
@@ -318,6 +316,9 @@ impl<'a> Cursor<'a> {
 
     /// Advance one item at level `j` (`GlassTable::next_default`).
     fn next_default(&mut self, j: usize) -> Result<bool> {
+        if j == 0 {
+            crate::work::step();
+        }
         let mut p = self.block(self.levels[j].block, j)?;
         let mut c = self.levels[j].c + D2;
         if c >= Self::dir_end(p) {

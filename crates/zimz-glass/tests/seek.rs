@@ -5,7 +5,7 @@
 //! of the lookups, while descending from the root far less often when keys are close
 //! together. Run against the real tables of the openZIM fixtures.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use zimz_glass::GlassDb;
 use zimz_glass::table::{Cursor, descents};
@@ -14,11 +14,7 @@ use zimz_glass::version::TableKind;
 const FIXTURE: &str = "wikipedia_en_climate_change_mini_2024-06.zim";
 
 fn fixture_index(flavour: &str) -> Option<Vec<u8>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zim-testing-suite/data");
-    if !dir.is_dir() {
-        eprintln!("skipping: fixtures not found (run scripts/fetch-fixtures.sh)");
-        return None;
-    }
+    let dir = zimz_testkit::fixtures::data_dir()?;
     let path: PathBuf = dir.join(flavour).join(FIXTURE);
     let archive = zimz_core::Archive::open(path).unwrap();
     let da = archive.title_xapian_index().unwrap().expect("title index");

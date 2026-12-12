@@ -57,7 +57,24 @@
               "type": "string"
             },
             "cluster_cache": {
-              "$ref": "#/$defs/CacheStats"
+              "$ref": "#/$defs/CacheStats",
+              "description": "Decoded-cluster cache: lookups since the archive was opened."
+            },
+            "cluster_cache_bytes": {
+              "description": "Bytes held by the cluster cache now.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "cluster_decodes": {
+              "description": "Clusters decoded in full since the archive was opened.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "dirent_cache": {
+              "$ref": "#/$defs/CacheStats",
+              "description": "Parsed directory-entry cache."
             },
             "file": {
               "type": "string"
@@ -134,26 +151,38 @@
             "has_title_listing",
             "checksum",
             "problems",
-            "cluster_cache"
+            "cluster_cache",
+            "cluster_cache_bytes",
+            "cluster_decodes",
+            "dirent_cache"
           ],
           "type": "object"
         },
         "CacheStats": {
           "properties": {
-            "hits": {
+            "entries": {
+              "description": "Entries held now.",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
+            "hits": {
+              "description": "Lookups answered from the cache.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
             "misses": {
-              "format": "uint",
+              "description": "Lookups that were not in the cache.",
+              "format": "uint64",
               "minimum": 0,
               "type": "integer"
             }
           },
           "required": [
             "hits",
-            "misses"
+            "misses",
+            "entries"
           ],
           "type": "object"
         },

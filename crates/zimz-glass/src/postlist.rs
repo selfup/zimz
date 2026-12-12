@@ -119,6 +119,7 @@ impl<'a> PostList<'a> {
 
     /// `is_last_chunk`, last docid delta, first wdf.
     fn read_chunk_header(&mut self) -> Result<()> {
+        crate::work::chunk();
         let mut r = Reader {
             data: &self.tag,
             pos: self.pos,

@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::ops::{Deref, Range};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, OnceLock};
 
 use md5::{Digest, Md5};
@@ -144,6 +144,29 @@ impl Blob<'_> {
     }
 }
 
+/// What an [`Archive`] has done since it was opened; see [`Archive::stats`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArchiveStats {
+    /// Cluster lookups answered from the cache.
+    pub cluster_hits: u64,
+    /// Cluster lookups that were not in the cache.
+    pub cluster_misses: u64,
+    /// Clusters decoded in full (and cached).
+    pub cluster_decodes: u64,
+    /// Blobs read out of a compressed cluster without decoding or keeping all of it.
+    pub blob_streams: u64,
+    /// Clusters in the cache now.
+    pub cached_clusters: usize,
+    /// Bytes held by the cluster cache now.
+    pub cached_bytes: usize,
+    /// Entry lookups answered from the cache.
+    pub dirent_hits: u64,
+    /// Entry lookups that had to parse the directory entry.
+    pub dirent_misses: u64,
+    /// Entries in the directory-entry cache now.
+    pub cached_dirents: usize,
+}
+
 /// An opened ZIM archive. Cheap to share behind an `Arc`; all methods take `&self`.
 pub struct Archive {
     source: Box<dyn Source>,
@@ -153,6 +176,8 @@ pub struct Archive {
     dirents: DirentCache,
     clusters: ClusterCache,
     streamed: StreamedClusters,
+    cluster_decodes: AtomicU64,
+    blob_streams: AtomicU64,
     config: OpenConfig,
     path_grid: OnceLock<Option<LookupGrid>>,
     title_grid: OnceLock<Option<LookupGrid>>,
@@ -272,6 +297,8 @@ impl Archive {
             dirents: DirentCache::new(config.dirent_cache_entries),
             clusters: ClusterCache::new(config.cluster_cache_bytes),
             streamed: StreamedClusters::new(),
+            cluster_decodes: AtomicU64::new(0),
+            blob_streams: AtomicU64::new(0),
             config,
             path_grid: OnceLock::new(),
             title_grid: OnceLock::new(),
@@ -381,6 +408,26 @@ impl Archive {
     /// `(cached clusters, bytes)`.
     pub fn cluster_cache_stats(&self) -> (usize, usize) {
         self.clusters.stats()
+    }
+
+    /// Counters of what this archive has done since it was opened. Tests assert on them
+    /// (a repeated read must be a cache hit, a scan must not decode a cluster twice),
+    /// and `archive_health` reports them.
+    pub fn stats(&self) -> ArchiveStats {
+        let (cluster_hits, cluster_misses) = self.clusters.lookups();
+        let (cached_clusters, cached_bytes) = self.clusters.stats();
+        let (dirent_hits, dirent_misses, cached_dirents) = self.dirents.stats();
+        ArchiveStats {
+            cluster_hits,
+            cluster_misses,
+            cluster_decodes: self.cluster_decodes.load(AtomicOrdering::Relaxed),
+            blob_streams: self.blob_streams.load(AtomicOrdering::Relaxed),
+            cached_clusters,
+            cached_bytes,
+            dirent_hits,
+            dirent_misses,
+            cached_dirents,
+        }
     }
 
     fn read_u64(&self, offset: u64) -> Result<u64> {
@@ -625,6 +672,7 @@ impl Archive {
     }
 
     fn cache_cluster(&self, data: ClusterData) -> Arc<ClusterData> {
+        self.cluster_decodes.fetch_add(1, AtomicOrdering::Relaxed);
         let index = data.index();
         let data = Arc::new(data);
         self.streamed.take(index);
@@ -637,6 +685,11 @@ impl Archive {
         if let Some(c) = self.clusters.get(index) {
             return Ok(c);
         }
+        self.load_cluster(index)
+    }
+
+    /// Decode a cluster and cache it, without looking in the cache first.
+    fn load_cluster(&self, index: u32) -> Result<Arc<ClusterData>> {
         let offset = self.cluster_offset(index)?;
         let cfg = self.cluster_read_config();
         let data = read_cluster(self.source.as_ref(), index, offset, &cfg)?;
@@ -649,12 +702,13 @@ impl Archive {
     pub fn blob(&self, cluster: u32, blob: u32) -> Result<Blob<'_>> {
         let data = match self.clusters.get(cluster) {
             Some(data) => data,
-            None if self.streamed.take(cluster) => self.cluster(cluster)?,
+            None if self.streamed.take(cluster) => self.load_cluster(cluster)?,
             None => {
                 let offset = self.cluster_offset(cluster)?;
                 let cfg = self.cluster_read_config();
                 match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
                     StreamedBlob::Blob(bytes) => {
+                        self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
                         self.streamed.mark(cluster);
                         return Ok(Blob {
                             inner: BlobInner::Borrowed(Cow::Owned(bytes)),
@@ -698,7 +752,10 @@ impl Archive {
         let offset = self.cluster_offset(c)?;
         let cfg = self.cluster_read_config();
         match read_cluster_blob_size(self.source.as_ref(), c, offset, b, &cfg)? {
-            StreamedSize::Size(size) => Ok(size),
+            StreamedSize::Size(size) => {
+                self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
+                Ok(size)
+            }
             StreamedSize::Cluster(data) => {
                 let data = self.cache_cluster(data);
                 data.blob_size(b).ok_or_else(|| {

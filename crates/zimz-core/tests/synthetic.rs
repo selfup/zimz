@@ -591,6 +591,7 @@ fn early_blobs_are_streamed_and_the_second_read_caches_the_cluster() {
     };
 
     let before = a.cluster_cache_stats().0;
+    let start = a.stats();
     let e0 = a.entry_by_path(b'C', "P01").unwrap().unwrap();
     let e39 = a.entry_by_path(b'C', "P39").unwrap().unwrap();
     assert!(a.item_size(&e0).unwrap() > 0);
@@ -616,6 +617,41 @@ fn early_blobs_are_streamed_and_the_second_read_caches_the_cluster() {
         expect(i);
     }
     assert_eq!(a.cluster_cache_stats().0, before + 1);
+
+    // the counters tell the same story: three blobs were streamed out without keeping
+    // anything (two sizes and the first read), the second read decoded the cluster once,
+    // and the 40 reads after that were all cache hits
+    let s = a.stats();
+    assert_eq!(s.blob_streams - start.blob_streams, 3, "{s:?}");
+    assert_eq!(s.cluster_decodes - start.cluster_decodes, 1, "{s:?}");
+    assert_eq!(s.cached_clusters, before + 1, "{s:?}");
+    assert!(s.cluster_hits - start.cluster_hits >= 40, "{s:?}");
+    assert!(s.cluster_misses - start.cluster_misses >= 4, "{s:?}");
+}
+
+/// Repeating the same lookups is answered by the caches and decodes nothing more.
+#[test]
+fn repeated_reads_are_cache_hits() {
+    let a = open_bytes(sample(true).build()).unwrap();
+    let read_all = || {
+        for e in a.entries() {
+            let e = a.resolve(&e.unwrap()).unwrap();
+            if e.is_item() {
+                let _ = a.item_data(&e).unwrap();
+            }
+        }
+    };
+    read_all();
+    let first = a.stats();
+    assert!(first.dirent_misses > 0, "{first:?}");
+    assert!(first.cluster_decodes <= first.cluster_misses, "{first:?}");
+
+    read_all();
+    let second = a.stats();
+    assert_eq!(second.dirent_misses, first.dirent_misses, "{second:?}");
+    assert_eq!(second.cluster_misses, first.cluster_misses, "{second:?}");
+    assert_eq!(second.cluster_decodes, first.cluster_decodes, "{second:?}");
+    assert!(second.dirent_hits > first.dirent_hits, "{second:?}");
 }
 
 /// A blob in the second half decodes the whole cluster on the first read and caches it.

@@ -701,7 +701,21 @@ fn health_reports_indexes_caches_and_failures() {
     );
     assert!(r.extract_cache.hits >= 1);
     assert!(r.extract_cache.entries >= 1);
-    assert!(r.archives[0].cluster_cache.hits + r.archives[0].cluster_cache.misses > 0);
+    // the cache counters are real lookup counts, not cache sizes: the climate archive
+    // has been read, so there were lookups; every full decode followed a miss; and a
+    // cluster in the cache got there by being decoded
+    let a = &r.archives[0];
+    let live = lib.get(CLIMATE).unwrap().archive().stats();
+    assert_eq!(a.cluster_cache.hits, live.cluster_hits);
+    assert_eq!(a.cluster_cache.misses, live.cluster_misses);
+    assert!(a.cluster_cache.hits + a.cluster_cache.misses > 0, "{a:?}");
+    assert!(a.cluster_decodes <= a.cluster_cache.misses, "{a:?}");
+    assert!(a.cluster_cache.entries as u64 <= a.cluster_decodes, "{a:?}");
+    assert!(a.dirent_cache.misses > 0, "{a:?}");
+    assert!(
+        a.dirent_cache.entries as u64 <= a.dirent_cache.misses,
+        "{a:?}"
+    );
     let full = lib
         .health(&HealthRequest {
             archive: Some("small".into()),

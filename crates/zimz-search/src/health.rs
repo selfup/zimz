@@ -39,8 +39,12 @@ pub struct HealthRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheStats {
-    pub hits: usize,
-    pub misses: usize,
+    /// Lookups answered from the cache.
+    pub hits: u64,
+    /// Lookups that were not in the cache.
+    pub misses: u64,
+    /// Entries held now.
+    pub entries: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,7 +70,14 @@ pub struct ArchiveHealth {
     pub checksum: String,
     /// Problems found by the requested verification.
     pub problems: Vec<String>,
+    /// Decoded-cluster cache: lookups since the archive was opened.
     pub cluster_cache: CacheStats,
+    /// Bytes held by the cluster cache now.
+    pub cluster_cache_bytes: usize,
+    /// Clusters decoded in full since the archive was opened.
+    pub cluster_decodes: u64,
+    /// Parsed directory-entry cache.
+    pub dirent_cache: CacheStats,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,7 +134,7 @@ impl Library {
                     };
                 }
             }
-            let (hits, misses) = archive.cluster_cache_stats();
+            let stats = archive.stats();
             let denominator = info.html_count.unwrap_or(u64::from(info.article_count));
             let coverage = info
                 .fulltext_docs
@@ -144,7 +155,18 @@ impl Library {
                 has_title_listing: slot.has_listing(),
                 checksum,
                 problems,
-                cluster_cache: CacheStats { hits, misses },
+                cluster_cache: CacheStats {
+                    hits: stats.cluster_hits,
+                    misses: stats.cluster_misses,
+                    entries: stats.cached_clusters,
+                },
+                cluster_cache_bytes: stats.cached_bytes,
+                cluster_decodes: stats.cluster_decodes,
+                dirent_cache: CacheStats {
+                    hits: stats.dirent_hits,
+                    misses: stats.dirent_misses,
+                    entries: stats.cached_dirents,
+                },
             });
         }
         Ok(HealthResponse {
