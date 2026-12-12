@@ -81,16 +81,22 @@ the model can read and correct.
 |---|---|---|
 | `list_archives` | `filter` | Catalogue: name (use it in every other tool), title, description, language, date, size, article / HTML / media counts, index presence, `search_mode` (`fulltext`, `title` or `listing`), priority. `filter` is a substring over the descriptive fields. |
 | `search` | `query`, `archives`, `mode`, `limit` (≤ 50), `cursor`, `snippet_chars`, `min_score`, `or_fallback` | Stemmed AND of the words per archive language; `"quoted phrases"` are verified in the article text. Rankings are fused across archives (reciprocal rank fusion with exact-title and match-strength boosts, weighted by `--priority`), scores normalised to 1.0 for the best hit. When AND fills less than a page, OR matches follow the AND hits flagged `partial` (`or_fallback: false` disables). `archives` takes names, uuids, file stems or globs (`devdocs_*`); `mode` forces `fulltext`, `title` or `listing` (`auto` picks the best available). Pages continue with `next_cursor`; `min_score` drops weak hits. |
-| `read_article` | `archive`, `path`, `format`, `max_chars`, `offset`, `section`, `sections` | Supply a full citation or an archive plus a path or title. Whole articles support Markdown, plain text and raw HTML. Select one Markdown section by index or heading, or request several in order under one shared character budget. The `passages` array carries their text. Resume a passage with its URI and `next_offset`. |
-| `outline` | `archive`, `path` | Heading tree with a citation and character count for each section. |
+| `read_article` | `archive`, `path`, `format`, `max_chars`, `offset`, `section`, `sections` | Supply a full citation or an archive plus a path or title. Whole articles support Markdown, plain text and raw HTML. Select one Markdown section by index (a number from `outline`) or heading, or request several in order under one shared character budget. `max_chars` is capped at 50 000. The `passages` array carries their text. Resume a passage with its URI and `next_offset`. |
+| `outline` | `archive`, `path` | Heading tree with a citation and character count for each section. `archive` is optional when `path` is a citation (as for `links`). |
 | `links` | `archive`, `path`, `limit`, `offset` | Internal links with anchor text, canonical target path, title and whether the target exists. |
 | `suggest` | `prefix`, `archives`, `limit` | Title completion across the title indexes (listing prefix scan when an archive has none), exact titles first. |
-| `context` | `query`, `archives`, `mode`, `budget_chars`, `per_hit_chars`, `max_hits` | One call: search, pick the best section of each top hit, pack excerpts under the budget, cite each as `zim://archive/path#Section`. Phrases and `archives` work as in `search`. |
+| `context` | `query`, `archives`, `mode`, `budget_chars`, `per_hit_chars`, `max_hits` | One call: search, pick the best section of each top hit, pack excerpts under the budget, cite each as `zim://archive/path#Section`. Phrases and `archives` work as in `search`. `budget_chars` is capped at 60 000. |
 | `archive_health` | `archive`, `verify` | Index presence and coverage (full-text docs over HTML items), open time, cache statistics, scan failures; `verify: quick` runs structural checks, `full` adds the checksum and every cluster (slow; refused over HTTP). |
 
 Read `zim://{archive}` for catalogue metadata, `zim://{archive}/{path}` for an article,
 or its section citation for the cited Markdown passage. Whole articles also accept
 `?format=text` or `?format=html`.
+
+Tool descriptions carry their own routing advice (start with `context`, `suggest` for known
+titles, `outline` before long reads), every input field is described, and the limits the
+server enforces appear as `maximum` in the input schemas. Errors are text with a next step:
+unknown archives name close matches, a missing article lists similar titles, a stale cursor
+says what must stay unchanged.
 
 ## Command line
 

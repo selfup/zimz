@@ -20,20 +20,27 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContextRequest {
+    /// The question or topic in natural words; quote a phrase to require its word order.
     pub query: String,
-    /// Archive names, uuids, file stems or globs; empty = every archive.
+    /// Limit to these archives: names from `list_archives`, uuids, file stems or globs
+    /// such as `devdocs_*`. Empty = every archive.
     #[serde(default)]
     pub archives: Vec<String>,
+    /// Index to use: `auto` (default) picks the best per archive. Rarely needs changing.
     #[serde(default)]
     pub mode: ModeSelect,
-    /// Total characters of excerpt text to return (default 12000).
+    /// Total characters of excerpt text to return (default 12000, about 3000 tokens; the
+    /// MCP server caps it at 60000). Lower it to save tokens.
     #[serde(default = "default_budget")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 60_000)))]
     pub budget_chars: usize,
     /// Maximum characters per excerpt (default 1500).
     #[serde(default = "default_per_hit")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 20_000)))]
     pub per_hit_chars: usize,
-    /// Maximum number of excerpts (default 6).
+    /// Maximum number of excerpts, one per article (default 6).
     #[serde(default = "default_max_hits")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 20)))]
     pub max_hits: usize,
 }
 
@@ -259,7 +266,9 @@ impl Library {
     pub fn context(&self, req: &ContextRequest) -> Result<ContextResponse> {
         let t0 = Instant::now();
         if req.query.trim().is_empty() {
-            return Err(Error::Invalid("query is empty".into()));
+            return Err(Error::Invalid(
+                "query is empty; pass the question or topic in words".into(),
+            ));
         }
         let max_hits = req.max_hits.clamp(1, 20);
         let budget = req.budget_chars;

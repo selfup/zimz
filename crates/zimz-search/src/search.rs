@@ -33,27 +33,38 @@ pub enum ModeSelect {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchRequest {
-    /// Words to search for (all must match). Quote a phrase (`"borrow checker"`) to
-    /// require those words in that order; phrases are verified in the article text.
+    /// Words to search for (all must match, stemmed). Quote a phrase (`"borrow checker"`)
+    /// to require those words in that order; phrases are verified in the article text.
+    /// No boolean operators or wildcards.
     pub query: String,
-    /// Archive names, uuids, file stems or globs; empty = every archive.
+    /// Limit to these archives: names from `list_archives`, uuids, file stems or globs
+    /// such as `devdocs_*`. Empty = every archive. Narrowing is faster and keeps large
+    /// encyclopedias from swamping technical sources.
     #[serde(default)]
     pub archives: Vec<String>,
+    /// Index to use: `auto` (default) picks the best per archive (full-text, then title
+    /// index, then title listing). Rarely needs changing.
     #[serde(default)]
     pub mode: ModeSelect,
-    /// Hits per page (1..=50).
+    /// Hits per page.
     #[serde(default = "default_limit")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 50)))]
     pub limit: usize,
-    /// Opaque cursor from a previous response to fetch the next page.
+    /// `next_cursor` from the previous response to fetch the next page. Repeat `query`,
+    /// `archives`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and
+    /// `snippet_chars` may change), or omit the cursor to start over.
     #[serde(default)]
     pub cursor: Option<String>,
-    /// Maximum characters per snippet; 0 disables snippets.
+    /// Maximum characters per snippet; 0 disables snippets (cheapest).
     #[serde(default = "default_snippet_chars")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 2000)))]
     pub snippet_chars: usize,
-    /// Drop hits whose normalised score (1.0 = best) is below this.
+    /// Drop hits whose normalised score (1.0 = best hit) is below this; 0.3 is typical.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(range(min = 0.0, max = 1.0)))]
     pub min_score: Option<f64>,
-    /// When an AND query fills less than a page, add OR matches after the AND hits.
+    /// When an AND query fills less than a page, add OR matches after the AND hits,
+    /// flagged `partial`. Set false for strict AND.
     #[serde(default = "default_true")]
     pub or_fallback: bool,
 }
@@ -462,7 +473,9 @@ impl Library {
         let (plain, phrases) = split_phrases(req.query.trim());
         let query = plain.as_str();
         if query.is_empty() {
-            return Err(Error::Invalid("query is empty".into()));
+            return Err(Error::Invalid(
+                "query is empty; pass the words to search for, e.g. \"photosynthesis\"".into(),
+            ));
         }
         let limit = req.limit.clamp(1, 50);
         let hash = cursor_hash(req);

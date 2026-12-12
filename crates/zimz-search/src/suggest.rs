@@ -18,13 +18,16 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SuggestRequest {
-    /// Beginning of a title, one or more words (the last may be partial).
+    /// Beginning of a title, one or more words (the last may be partial), e.g.
+    /// `Carbon d`.
     pub prefix: String,
-    /// Archive names, uuids, file stems or globs; empty = every archive.
+    /// Limit to these archives: names from `list_archives`, uuids, file stems or globs
+    /// such as `devdocs_*`. Empty = every archive.
     #[serde(default)]
     pub archives: Vec<String>,
-    /// Suggestions to return (1..=50).
+    /// Suggestions to return.
     #[serde(default = "default_limit")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 50)))]
     pub limit: usize,
 }
 
@@ -133,7 +136,9 @@ impl Library {
         let t0 = Instant::now();
         let prefix = req.prefix.trim();
         if prefix.is_empty() {
-            return Err(Error::Invalid("prefix is empty".into()));
+            return Err(Error::Invalid(
+                "prefix is empty; pass the first letters of a title, e.g. \"Photosyn\"".into(),
+            ));
         }
         let limit = req.limit.clamp(1, 50);
         let selection = self.select(&req.archives)?;

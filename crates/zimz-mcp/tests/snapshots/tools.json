@@ -1,7 +1,8 @@
 [
   {
     "name": "archive_health",
-    "description": "Diagnostics: index presence and coverage, cache statistics, scan failures, and optional structural (`quick`) or full checksum (`full`, slow) verification.",
+    "title": "Archive diagnostics",
+    "description": "Maintenance diagnostics, not needed to answer questions. Use when searches unexpectedly return nothing for an archive, to see whether it has a full-text index and how much of it is indexed, or to verify file integrity (`quick` checks structure in seconds; `full` checksums the whole file, takes minutes and is refused over HTTP).",
     "inputSchema": {
       "$defs": {
         "Verify": {
@@ -28,7 +29,7 @@
       "properties": {
         "archive": {
           "default": null,
-          "description": "One archive (name, uuid, file stem or glob); empty = every archive.",
+          "description": "One archive (name, uuid, file stem or glob); omit for every archive.",
           "type": [
             "string",
             "null"
@@ -36,7 +37,8 @@
         },
         "verify": {
           "$ref": "#/$defs/Verify",
-          "default": "none"
+          "default": "none",
+          "description": "`none` (default): report indexes and caches only. `quick`: also check structure\n(seconds). `full`: also checksum the whole file (minutes; refused over HTTP)."
         }
       },
       "type": "object"
@@ -241,7 +243,7 @@
       "type": "object"
     },
     "annotations": {
-      "title": "Archive health",
+      "title": "Archive diagnostics",
       "readOnlyHint": true,
       "idempotentHint": true,
       "openWorldHint": false
@@ -249,7 +251,8 @@
   },
   {
     "name": "context",
-    "description": "One-call retrieval for a question: search all selected archives, take the most relevant section of each top hit and pack the excerpts under `budget_chars`, each with a `zim://archive/path#section` citation. Use `read_article` on a citation for more.",
+    "title": "Gather context",
+    "description": "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source, and `search` for a ranked list or paging.",
     "inputSchema": {
       "$defs": {
         "ModeSelect": {
@@ -275,7 +278,7 @@
       "properties": {
         "archives": {
           "default": [],
-          "description": "Archive names, uuids, file stems or globs; empty = every archive.",
+          "description": "Limit to these archives: names from `list_archives`, uuids, file stems or globs\nsuch as `devdocs_*`. Empty = every archive.",
           "items": {
             "type": "string"
           },
@@ -283,30 +286,35 @@
         },
         "budget_chars": {
           "default": 12000,
-          "description": "Total characters of excerpt text to return (default 12000).",
+          "description": "Total characters of excerpt text to return (default 12000, about 3000 tokens; the\nMCP server caps it at 60000). Lower it to save tokens.",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 60000,
+          "minimum": 1,
           "type": "integer"
         },
         "max_hits": {
           "default": 6,
-          "description": "Maximum number of excerpts (default 6).",
+          "description": "Maximum number of excerpts, one per article (default 6).",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 20,
+          "minimum": 1,
           "type": "integer"
         },
         "mode": {
           "$ref": "#/$defs/ModeSelect",
-          "default": "auto"
+          "default": "auto",
+          "description": "Index to use: `auto` (default) picks the best per archive. Rarely needs changing."
         },
         "per_hit_chars": {
           "default": 1500,
           "description": "Maximum characters per excerpt (default 1500).",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 20000,
+          "minimum": 1,
           "type": "integer"
         },
         "query": {
+          "description": "The question or topic in natural words; quote a phrase to require its word order.",
           "type": "string"
         }
       },
@@ -444,32 +452,37 @@
   },
   {
     "name": "links",
-    "description": "Internal links of an article (anchor text, target path and title, whether the target exists), for browsing from one article to related ones.",
+    "title": "Article links",
+    "description": "Outgoing internal links of one article: anchor text, target title and citation, and whether the target exists in the archive. Use it to follow related pages from an article you already know; for topic discovery use `search`. Articles can have hundreds of links, so page with `limit` and `offset`. Takes the same `path`/`archive` as read_article.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "archive": {
+          "default": "",
+          "description": "Archive name. Optional when `path` is a `zim://` citation; if both are given they\nmust name the same archive.",
           "type": "string"
         },
         "limit": {
           "default": 100,
           "description": "Links per page (default 100, max 500).",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 500,
+          "minimum": 1,
           "type": "integer"
         },
         "offset": {
           "default": 0,
+          "description": "Links to skip; use `next_offset` of the previous response.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "path": {
+          "description": "A `zim://` citation, a path such as `Carbon_dioxide`, or an exact article title.",
           "type": "string"
         }
       },
       "required": [
-        "archive",
         "path"
       ],
       "type": "object"
@@ -561,13 +574,14 @@
   },
   {
     "name": "list_archives",
-    "description": "List the ZIM archives in the library with their language, size, article counts, index availability and search mode. Use the returned `name` in other tools.",
+    "title": "List archives",
+    "description": "List the offline ZIM archives with name, title, language, size, article counts and search mode. Call it when you need an exact archive `name` (for the `archives` filter of other tools, or `archive` of read_article), or to see what topics are available. Not needed for an ordinary question: `context` and `search` already cover every archive.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "filter": {
           "default": null,
-          "description": "Case-insensitive substring matched against name, title, description, language,\ncategory and tags. Omit to list everything.",
+          "description": "Case-insensitive substring matched against name, title, description, creator,\nflavour, language, category and tags, e.g. `rust` or `wikipedia`. Omit to list\neverything.",
           "type": [
             "string",
             "null"
@@ -848,21 +862,22 @@
   },
   {
     "name": "outline",
-    "description": "Heading tree of an article with the size of each section, to pick a `section` for `read_article`.",
+    "title": "Article outline",
+    "description": "Heading tree of one article with the size of each section and a citation per section, without the text. Use it before read_article on anything long (a read was `truncated`, or it is a book) to choose a `section`. Takes the same `path`/`archive` as read_article: a `zim://` citation alone is enough.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "archive": {
-          "description": "Archive name from `list_archives` or a search hit.",
+          "default": "",
+          "description": "Archive name from `list_archives` or a search hit. Optional when `path` is a\n`zim://` citation; if both are given they must name the same archive.",
           "type": "string"
         },
         "path": {
-          "description": "Article path from a search hit, a `zim://` URI, or a title.",
+          "description": "A `zim://archive/Path#Section` citation from a search, context or links result, a\npath such as `Carbon_dioxide`, or an exact article title.",
           "type": "string"
         }
       },
       "required": [
-        "archive",
         "path"
       ],
       "type": "object"
@@ -958,7 +973,8 @@
   },
   {
     "name": "read_article",
-    "description": "Read an article or follow a cited passage by passing its zim:// URI as path. Select one section or compare several with sections (Markdown passages in request order sharing max_chars). Continue any passage with its URI and next_offset. Whole articles also support text and raw HTML.",
+    "title": "Read article",
+    "description": "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first.",
     "inputSchema": {
       "$defs": {
         "Format": {
@@ -985,18 +1001,20 @@
       "properties": {
         "archive": {
           "default": "",
-          "description": "Archive name; optional when path is a full zim:// citation.",
+          "description": "Archive name from `list_archives` or a search hit. Optional when `path` is a\n`zim://` citation; if both are given they must name the same archive.",
           "type": "string"
         },
         "format": {
           "$ref": "#/$defs/Format",
-          "default": "markdown"
+          "default": "markdown",
+          "description": "`markdown` (default): headings, lists, tables and `zim://` links. `text`: plain\nprose. `html`: the stored HTML (large; no sections)."
         },
         "max_chars": {
           "default": 8000,
-          "description": "Maximum characters returned (default 8000). The outline is included whenever the\narticle is longer, so a follow-up call can ask for one `section`.",
+          "description": "Maximum characters returned (default 8000, about 4 per token; the MCP server caps\nit at 50000). The outline is included whenever the article is longer, so a\nfollow-up call can ask for one `section`.",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 50000,
+          "minimum": 1,
           "type": "integer"
         },
         "offset": {
@@ -1007,21 +1025,34 @@
           "type": "integer"
         },
         "path": {
-          "description": "Article path from a search hit, a `zim://` URI, or a title.",
+          "description": "A `zim://archive/Path#Section` citation from a search, context or links result, a\npath such as `Carbon_dioxide`, or an exact article title. Empty (with `archive`)\nreads the archive's main page.",
           "type": "string"
         },
         "section": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
           "default": null,
-          "description": "Return only this section: its index from the outline or (a prefix of) its title.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "Return only this section: its `index` from `outline` (a number) or its heading\n(case-insensitive; exact, then prefix, then substring match). Markdown only."
         },
         "sections": {
-          "description": "Read these sections in order as Markdown passages sharing max_chars.\nContinue a passage by reading its URI with its next_offset.",
+          "description": "Read several sections (indexes or headings) in order as Markdown passages sharing\n`max_chars`. Each passage has its own `uri` and `next_offset`; resume one by\nreading its URI with that offset. Do not combine with `section` or a `#fragment`.",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "type": "array"
         }
@@ -1254,7 +1285,8 @@
   },
   {
     "name": "search",
-    "description": "Full-text search across the selected archives (all by default). Terms are ANDed and stemmed per archive language; quote a phrase (\"borrow checker\") to require the exact word order, verified in the article text. Rankings are fused across archives and exact title matches are boosted. When AND matches fewer than a page, OR matches are appended and flagged `partial`. Returns paths for `read_article`, snippets and a `next_cursor`.",
+    "title": "Search archives",
+    "description": "Ranked full-text search that returns a list of hits (title, `zim://` citation, snippet) to choose from, with `next_cursor` for more. Use it for \"find pages about X\", comparing sources or paging; to answer a question prefer `context`, which returns the text itself; for a known title `suggest` is cheaper. Words are ANDed and stemmed; quote a phrase (\"borrow checker\") to require that word order. When fewer than a page match every word, partial matches are appended and flagged `partial`. Pass a hit's `uri` as `path` of read_article.",
     "inputSchema": {
       "$defs": {
         "ModeSelect": {
@@ -1280,7 +1312,7 @@
       "properties": {
         "archives": {
           "default": [],
-          "description": "Archive names, uuids, file stems or globs; empty = every archive.",
+          "description": "Limit to these archives: names from `list_archives`, uuids, file stems or globs\nsuch as `devdocs_*`. Empty = every archive. Narrowing is faster and keeps large\nencyclopedias from swamping technical sources.",
           "items": {
             "type": "string"
           },
@@ -1288,7 +1320,7 @@
         },
         "cursor": {
           "default": null,
-          "description": "Opaque cursor from a previous response to fetch the next page.",
+          "description": "`next_cursor` from the previous response to fetch the next page. Repeat `query`,\n`archives`, `mode`, `or_fallback` and `min_score` unchanged (`limit` and\n`snippet_chars` may change), or omit the cursor to start over.",
           "type": [
             "string",
             "null"
@@ -1296,15 +1328,18 @@
         },
         "limit": {
           "default": 10,
-          "description": "Hits per page (1..=50).",
+          "description": "Hits per page.",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 50,
+          "minimum": 1,
           "type": "integer"
         },
         "min_score": {
           "default": null,
-          "description": "Drop hits whose normalised score (1.0 = best) is below this.",
+          "description": "Drop hits whose normalised score (1.0 = best hit) is below this; 0.3 is typical.",
           "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
           "type": [
             "number",
             "null"
@@ -1312,21 +1347,23 @@
         },
         "mode": {
           "$ref": "#/$defs/ModeSelect",
-          "default": "auto"
+          "default": "auto",
+          "description": "Index to use: `auto` (default) picks the best per archive (full-text, then title\nindex, then title listing). Rarely needs changing."
         },
         "or_fallback": {
           "default": true,
-          "description": "When an AND query fills less than a page, add OR matches after the AND hits.",
+          "description": "When an AND query fills less than a page, add OR matches after the AND hits,\nflagged `partial`. Set false for strict AND.",
           "type": "boolean"
         },
         "query": {
-          "description": "Words to search for (all must match). Quote a phrase (`\"borrow checker\"`) to\nrequire those words in that order; phrases are verified in the article text.",
+          "description": "Words to search for (all must match, stemmed). Quote a phrase (`\"borrow checker\"`)\nto require those words in that order; phrases are verified in the article text.\nNo boolean operators or wildcards.",
           "type": "string"
         },
         "snippet_chars": {
           "default": 300,
-          "description": "Maximum characters per snippet; 0 disables snippets.",
+          "description": "Maximum characters per snippet; 0 disables snippets (cheapest).",
           "format": "uint",
+          "maximum": 2000,
           "minimum": 0,
           "type": "integer"
         }
@@ -1507,13 +1544,14 @@
   },
   {
     "name": "suggest",
-    "description": "Complete a title prefix across the selected archives (type-ahead over the title indexes). Good for finding the exact article name before `read_article`.",
+    "title": "Suggest titles",
+    "description": "Type-ahead over article titles: give the beginning of a title (\"Carbon d\") and get matching titles with their paths across the archives. Cheapest way to find an exact article when you know or can guess its name; use `search` for topics and `context` for questions. Matches word prefixes of titles only; there are no snippets.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "archives": {
           "default": [],
-          "description": "Archive names, uuids, file stems or globs; empty = every archive.",
+          "description": "Limit to these archives: names from `list_archives`, uuids, file stems or globs\nsuch as `devdocs_*`. Empty = every archive.",
           "items": {
             "type": "string"
           },
@@ -1521,13 +1559,14 @@
         },
         "limit": {
           "default": 10,
-          "description": "Suggestions to return (1..=50).",
+          "description": "Suggestions to return.",
           "format": "uint",
-          "minimum": 0,
+          "maximum": 50,
+          "minimum": 1,
           "type": "integer"
         },
         "prefix": {
-          "description": "Beginning of a title, one or more words (the last may be partial).",
+          "description": "Beginning of a title, one or more words (the last may be partial), e.g.\n`Carbon d`.",
           "type": "string"
         }
       },
