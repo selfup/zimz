@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Regis Boudinot
 
-//! The MCP handler: eight read-only tools and the `zim://` resources.
+//! The MCP handler: nine read-only tools and the `zim://` resources.
 
 use std::fmt::Write as _;
 use std::future::Future;
@@ -19,8 +19,8 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use zimz_search::{
-    ArchiveInfo, ArticleRequest, ContextRequest, Error, Format, HealthRequest, Library,
-    LinksRequest, ScanFailure, SearchRequest, SuggestRequest,
+    ArchiveInfo, ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest,
+    Library, LinksRequest, ScanFailure, SearchRequest, SuggestRequest,
 };
 
 use crate::{dto, render};
@@ -30,8 +30,8 @@ use crate::{dto, render};
 pub const INSTRUCTIONS: &str = "zimz serves offline ZIM archives (Wikipedia, DevDocs, \
 Gutenberg, LibreTexts, ...). For a question call `context` first: it returns the most relevant \
 excerpts with `zim://archive/path#Section` citations. Use `search` for a ranked list or paging, \
-`suggest` when you know the start of a title, and `outline` plus `read_article` (with `section`) \
-for long documents; pass a citation unchanged as `path`. Narrow with `archives` (names or globs \
+`suggest` when you know the start of a title, `find_in_article` to locate words inside one long \
+document, and `outline` plus `read_article` (with `section`) to read it; pass a citation unchanged as `path`. Narrow with `archives` (names or globs \
 such as `devdocs_*`), `language` or `category` to save time. Output is truncated at limits and says how to continue. \
 Cite sources by their `zim://` URI.";
 
@@ -168,6 +168,78 @@ fn respond_with<T, D: Serialize>(
             "error: {msg}"
         ))])),
     }
+}
+
+/// Append `resource_link` blocks (one per distinct citation) so a client can fetch the
+/// source with `resources/read` without a tool call. The text and structured content
+/// already carry everything the model needs; the links are for the client.
+fn with_links(
+    result: Result<CallToolResult, McpError>,
+    links: Vec<(String, String)>,
+) -> Result<CallToolResult, McpError> {
+    let mut result = result?;
+    if result.is_error == Some(true) {
+        return Ok(result);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (uri, title) in links {
+        if seen.insert(uri.clone()) {
+            result.content.push(ContentBlock::resource_link(
+                Resource::new(uri, title).with_mime_type("text/markdown"),
+            ));
+        }
+    }
+    Ok(result)
+}
+
+/// Characters of an article `resources/read` returns when the URI names no `max_chars`:
+/// a whole book would otherwise land in one response.
+const DEFAULT_RESOURCE_CHARS: usize = 40_000;
+/// Most characters one `resources/read` may ask for.
+const MAX_RESOURCE_CHARS: usize = 200_000;
+
+/// The `?format=…&offset=…&max_chars=…` part of an article resource URI. Unknown keys and
+/// unparsable numbers are ignored; `max_chars` is clamped to `1..=MAX_RESOURCE_CHARS`.
+fn resource_query(query: &str) -> (Format, usize, usize) {
+    let (mut format, mut offset, mut max_chars) = (Format::Markdown, 0, DEFAULT_RESOURCE_CHARS);
+    for (key, value) in query.split('&').filter_map(|kv| kv.split_once('=')) {
+        match key {
+            "format" => {
+                format = match value {
+                    "text" => Format::Text,
+                    "html" => Format::Html,
+                    _ => Format::Markdown,
+                };
+            }
+            "offset" => offset = value.parse().unwrap_or(0),
+            "max_chars" => {
+                max_chars = value.parse().map_or(DEFAULT_RESOURCE_CHARS, |n: usize| {
+                    n.clamp(1, MAX_RESOURCE_CHARS)
+                });
+            }
+            _ => {}
+        }
+    }
+    (format, offset, max_chars)
+}
+
+/// The URI that continues a truncated resource read at `next`.
+fn resource_continuation(base: &str, query: &str, fragment: &str, next: usize) -> String {
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|kv| !kv.is_empty() && !kv.starts_with("offset="))
+        .collect();
+    let mut uri = format!("{base}?");
+    for kv in kept {
+        uri.push_str(kv);
+        uri.push('&');
+    }
+    let _ = write!(uri, "offset={next}");
+    if !fragment.is_empty() {
+        uri.push('#');
+        uri.push_str(fragment);
+    }
+    uri
 }
 
 /// Turn a library error into text an agent can act on: what failed plus the next step,
@@ -364,13 +436,22 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.search(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::search, |r| dto::SearchOut::from(r))
+        let links = r.as_ref().ok().map(|r| {
+            r.hits
+                .iter()
+                .map(|h| (h.uri.clone(), h.title.clone()))
+                .collect::<Vec<_>>()
+        });
+        with_links(
+            respond_with(r, render::search, |r| dto::SearchOut::from(r)),
+            links.unwrap_or_default(),
+        )
     }
 
     #[tool(
         name = "read_article",
         title = "Read article",
-        description = "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first.",
+        description = "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first, or `find_in_article` to jump to the words you need.",
         annotations(title = "Read article", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<dto::ArticleOut>()
     )]
@@ -383,6 +464,23 @@ impl ZimServer {
             .blocking(move |lib| lib.read_article(&req).map_err(|e| guide(lib, &e)))
             .await?;
         respond_with(r, render::article, |r| dto::ArticleOut::from(r))
+    }
+
+    #[tool(
+        name = "find_in_article",
+        title = "Find in article",
+        description = "Locate words or a \"quoted phrase\" inside ONE article, however long (a 20 MB book included), and get the best passages with their section citation and character `offset`. Use it when you know which document but not where in it: after `search`/`context` points at a book or long article, or when `read_article` was `truncated`. Words are stemmed and the passage holding the most (and rarest) of them ranks first; a quoted phrase must match word for word. Continue from a passage with `read_article` `offset`. Takes the same `path`/`archive` as read_article. To find which articles mention something, use `search` instead.",
+        annotations(title = "Find in article", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
+        output_schema = schema_for_output::<dto::FindOut>()
+    )]
+    async fn find_in_article(
+        &self,
+        Parameters(req): Parameters<FindRequest>,
+    ) -> Result<CallToolResult, McpError> {
+        let r = self
+            .blocking(move |lib| lib.find_in_article(&req).map_err(|e| guide(lib, &e)))
+            .await?;
+        respond_with(r, render::find, |r| dto::FindOut::from(r))
     }
 
     #[tool(
@@ -422,7 +520,7 @@ impl ZimServer {
     #[tool(
         name = "context",
         title = "Gather context",
-        description = "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source, and `search` for a ranked list or paging.",
+        description = "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source (or `find_in_article` to locate words in it), and `search` for a ranked list or paging.",
         annotations(title = "Gather context", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
         output_schema = schema_for_output::<dto::ContextOut>()
     )]
@@ -434,7 +532,16 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.context(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::context, |r| dto::ContextOut::from(r))
+        let links = r.as_ref().ok().map(|r| {
+            r.excerpts
+                .iter()
+                .map(|e| (e.uri.clone(), e.title.clone()))
+                .collect::<Vec<_>>()
+        });
+        with_links(
+            respond_with(r, render::context, |r| dto::ContextOut::from(r)),
+            links.unwrap_or_default(),
+        )
     }
 
     #[tool(
@@ -529,13 +636,19 @@ impl ServerHandler for ZimServer {
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListResourceTemplatesResult, McpError>> + Send + '_ {
         let templates = vec![
-            ResourceTemplate::new("zim://{archive}/{path}", "article")
-                .with_title("Article as Markdown")
-                .with_description(
-                    "Read an article as Markdown or follow a #section citation. Whole articles \
-                     accept ?format=text or ?format=html. Paths and titles are supported.",
-                )
-                .with_mime_type("text/markdown"),
+            ResourceTemplate::new(
+                "zim://{archive}/{path}{?format,offset,max_chars}",
+                "article",
+            )
+            .with_title("Article as Markdown")
+            .with_description(
+                "Read an article as Markdown or follow a #section citation. Reads are \
+                     windowed (40000 characters by default; ?offset= and ?max_chars= page \
+                     through longer ones, and a cut read names the URI that continues it). \
+                     ?format=text or ?format=html for plain text or raw HTML. Paths and \
+                     titles are supported.",
+            )
+            .with_mime_type("text/markdown"),
             ResourceTemplate::new("zim://{archive}", "archive")
                 .with_title("Archive metadata")
                 .with_description("Catalogue entry of one archive as JSON.")
@@ -577,14 +690,7 @@ impl ServerHandler for ZimServer {
                         let (path, query) = before_fragment
                             .split_once('?')
                             .unwrap_or((before_fragment, ""));
-                        let format = query
-                            .split('&')
-                            .find_map(|kv| kv.strip_prefix("format="))
-                            .map_or(Format::Markdown, |v| match v {
-                                "text" => Format::Text,
-                                "html" => Format::Html,
-                                _ => Format::Markdown,
-                            });
+                        let (format, offset, max_chars) = resource_query(query);
                         let mut citation = format!("zim://{archive}/{path}");
                         if !fragment.is_empty() {
                             citation.push('#');
@@ -594,8 +700,8 @@ impl ServerHandler for ZimServer {
                             archive: slot.name().to_string(),
                             path: citation,
                             format,
-                            max_chars: usize::MAX / 2,
-                            offset: 0,
+                            max_chars,
+                            offset,
                             section: None,
                             sections: Vec::new(),
                         })?;
@@ -604,7 +710,18 @@ impl ServerHandler for ZimServer {
                             Format::Text => "text/plain",
                             Format::Html => "text/html",
                         };
-                        Ok(ResourceContents::text(article.content, uri_out).with_mime_type(mime))
+                        let mut text = article.content;
+                        if let Some(next) = article.next_offset.filter(|_| article.truncated) {
+                            let base = format!("zim://{archive}/{path}");
+                            let _ = write!(
+                                text,
+                                "\n\n[truncated: characters {}..{next} of {}; read on at {}]",
+                                article.offset,
+                                article.total_chars,
+                                resource_continuation(&base, query, fragment, next)
+                            );
+                        }
+                        Ok(ResourceContents::text(text, uri_out).with_mime_type(mime))
                     }
                 }
             })

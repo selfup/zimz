@@ -312,7 +312,7 @@
   {
     "name": "context",
     "title": "Gather context",
-    "description": "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source, and `search` for a ranked list or paging.",
+    "description": "Best first call for a question or topic. Searches the archives, takes the most relevant section of each top hit and returns the excerpts together, each with a `zim://archive/path#Section` citation to quote. Typical response is about 3000 tokens; lower `budget_chars` to save tokens. Use `read_article` on a citation to read more of one source (or `find_in_article` to locate words in it), and `search` for a ranked list or paging.",
     "inputSchema": {
       "$defs": {
         "ModeSelect": {
@@ -474,6 +474,135 @@
     },
     "annotations": {
       "title": "Gather context",
+      "readOnlyHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "find_in_article",
+    "title": "Find in article",
+    "description": "Locate words or a \"quoted phrase\" inside ONE article, however long (a 20 MB book included), and get the best passages with their section citation and character `offset`. Use it when you know which document but not where in it: after `search`/`context` points at a book or long article, or when `read_article` was `truncated`. Words are stemmed and the passage holding the most (and rarest) of them ranks first; a quoted phrase must match word for word. Continue from a passage with `read_article` `offset`. Takes the same `path`/`archive` as read_article. To find which articles mention something, use `search` instead.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "archive": {
+          "default": "",
+          "description": "Archive name. Optional when `path` is a `zim://` citation; if both are given they\nmust name the same archive.",
+          "type": "string"
+        },
+        "context_chars": {
+          "default": 300,
+          "description": "Characters of text per passage (default 300, 50 to 2000).",
+          "format": "uint",
+          "maximum": 2000,
+          "minimum": 50,
+          "type": "integer"
+        },
+        "max_matches": {
+          "default": 5,
+          "description": "Passages to return (default 5, at most 20), best first.",
+          "format": "uint",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "A `zim://archive/Path` citation, a path such as `Carbon_dioxide`, or an exact\narticle title: the one document to look in.",
+          "type": "string"
+        },
+        "query": {
+          "description": "Words to find (every distinct word counts; the passage with the rarest words\ntogether wins) and/or a \"quoted phrase\" that must appear word for word.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "FoundOut": {
+          "properties": {
+            "offset": {
+              "description": "Character offset of `text` in the whole article: pass it as `offset` to\n`read_article` to read on from here.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "section": {
+              "description": "Heading of the section the passage is in (absent: before the first heading).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "uri": {
+              "description": "Citation of the passage (`zim://archive/path#Section`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "uri",
+            "offset",
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "archive": {
+          "type": "string"
+        },
+        "matches": {
+          "description": "Best passage first.",
+          "items": {
+            "$ref": "#/$defs/FoundOut"
+          },
+          "type": "array"
+        },
+        "more_available": {
+          "description": "Present (true) when more passages exist beyond `max_matches`.",
+          "type": "boolean"
+        },
+        "occurrences": {
+          "description": "Occurrences of the query's words (or phrase) in the article.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "total_chars": {
+          "description": "Characters in the article.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uri": {
+          "description": "Citation of the whole article.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "uri",
+        "archive",
+        "total_chars",
+        "occurrences",
+        "matches"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Find in article",
       "readOnlyHint": true,
       "idempotentHint": true,
       "openWorldHint": false
@@ -1019,7 +1148,7 @@
   {
     "name": "read_article",
     "title": "Read article",
-    "description": "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first.",
+    "description": "Read one article as Markdown (default), plain text or raw HTML. Pass a `zim://` citation from a search, context or links result as `path` (no `archive` needed), or give `archive` plus a path or exact title. Output is cut at `max_chars` (default 8000) and reports `next_offset`: continue with `offset`, or read only what you need with `section` (an `outline` index or heading) or `sections` (several headings sharing one budget). For long documents call `outline` first, or `find_in_article` to jump to the words you need.",
     "inputSchema": {
       "$defs": {
         "Format": {

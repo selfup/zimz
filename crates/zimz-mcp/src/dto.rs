@@ -8,8 +8,8 @@
 
 use serde::Serialize;
 use zimz_search::{
-    ArchiveInfo, ArticleResponse, ContextResponse, LinksResponse, Mode, OutlineResponse, Passage,
-    SearchResponse, SuggestResponse,
+    ArchiveInfo, ArticleResponse, ContextResponse, FindResponse, LinksResponse, Mode,
+    OutlineResponse, Passage, SearchResponse, SuggestResponse,
 };
 
 use crate::server::ListArchivesResponse;
@@ -473,6 +473,59 @@ impl From<&LinksResponse> for LinksOut {
                 .collect(),
             total: r.total,
             next_offset: r.next_offset,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct FoundOut {
+    /// Heading of the section the passage is in (absent: before the first heading).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// Citation of the passage (`zim://archive/path#Section`).
+    pub uri: String,
+    /// Character offset of `text` in the whole article: pass it as `offset` to
+    /// `read_article` to read on from here.
+    pub offset: usize,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct FindOut {
+    pub title: String,
+    /// Citation of the whole article.
+    pub uri: String,
+    pub archive: String,
+    /// Characters in the article.
+    pub total_chars: usize,
+    /// Occurrences of the query's words (or phrase) in the article.
+    pub occurrences: usize,
+    /// Best passage first.
+    pub matches: Vec<FoundOut>,
+    /// Present (true) when more passages exist beyond `max_matches`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub more_available: bool,
+}
+
+impl From<&FindResponse> for FindOut {
+    fn from(r: &FindResponse) -> Self {
+        Self {
+            title: r.title.clone(),
+            uri: r.uri.clone(),
+            archive: r.archive.clone(),
+            total_chars: r.total_chars,
+            occurrences: r.occurrences,
+            matches: r
+                .matches
+                .iter()
+                .map(|m| FoundOut {
+                    section: m.section.clone(),
+                    uri: m.uri.clone(),
+                    offset: m.offset,
+                    text: m.text.clone(),
+                })
+                .collect(),
+            more_available: r.more_available,
         }
     }
 }

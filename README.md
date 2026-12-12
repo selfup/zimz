@@ -23,7 +23,7 @@ reader and the ZIM format handling are derived from xapian-core and libzim
 | `zimz-glass` | Reads the Xapian "glass" databases embedded in ZIMs and runs libzim-identical full-text search (BM25) and title suggestions. |
 | `zimz-extract` | HTML/JSON entries → Markdown or plain text with an outline, resolved links, per-scraper boilerplate pruning, snippets. |
 | `zimz-search` | A directory of archives as one library: catalogue, federated search with rank fusion, articles, links, budgeted context excerpts, health. |
-| `zimz-mcp` | MCP server (stdio, or streamable HTTP with a bearer token) over a library: `list_archives`, `search`, `read_article`, `outline`, `suggest`, `context`, `links`, `archive_health`; `zim://` resources. |
+| `zimz-mcp` | MCP server (stdio, or streamable HTTP with a bearer token) over a library: `list_archives`, `search`, `read_article`, `find_in_article`, `outline`, `suggest`, `context`, `links`, `archive_health`; `zim://` resources. |
 | `zimz-cli` | The `zimz` binary. |
 
 ## Use with Claude Code (or any MCP client)
@@ -83,6 +83,7 @@ the model can read and correct.
 | `list_archives` | `filter`, `language`, `category`, `detail` | Catalogue: name (use it in every other tool), title, language, category, date, size, article count, `search_mode` (`fulltext`, `title` or `listing`) and a short description. `detail: full` adds the file path, uuid, index sizes, main page and the other catalogue fields. `filter` is a substring over the descriptive fields; `language` (ISO 639-3) and `category` match exactly. |
 | `search` | `query`, `archives`, `language`, `category`, `mode`, `limit` (≤ 50), `cursor`, `snippet_chars`, `min_score`, `or_fallback` | Stemmed AND of the words per archive language; `"quoted phrases"` are verified in the article text. Rankings are fused across archives (reciprocal rank fusion with exact-title and match-strength boosts, weighted by `--priority`), scores normalised to 1.0 for the best hit. When AND fills less than a page, OR matches follow the AND hits flagged `partial` (`or_fallback: false` disables). `archives` takes names, uuids, file stems or globs (`devdocs_*`); `mode` forces `fulltext`, `title` or `listing` (`auto` picks the best available). Pages continue with `next_cursor`; `min_score` drops weak hits. |
 | `read_article` | `archive`, `path`, `format`, `max_chars`, `offset`, `section`, `sections` | Supply a full citation or an archive plus a path or title. Whole articles support Markdown, plain text and raw HTML. Select one Markdown section by index (a number from `outline`) or heading, or request several in order under one shared character budget. `max_chars` is capped at 50 000. The `passages` array carries their text. Resume a passage with its URI and `next_offset`. |
+| `find_in_article` | `archive`, `path`, `query`, `max_matches` (≤ 20), `context_chars` (50–2000) | Locate words or a `"quoted phrase"` inside one article of any length (it reads the whole document, unlike a search snippet, which stops at 4 MiB). Words are stemmed; the passage holding the most and rarest distinct words ranks first, passages never overlap. Each match has its section citation and a character `offset` to continue with `read_article`. |
 | `outline` | `archive`, `path` | Heading tree with a citation and character count for each section. `archive` is optional when `path` is a citation (as for `links`). |
 | `links` | `archive`, `path`, `limit`, `offset` | Internal links with anchor text, canonical target path, title and whether the target exists. |
 | `suggest` | `prefix`, `archives`, `language`, `category`, `limit` | Title completion across the title indexes (listing prefix scan when an archive has none), exact titles first. |
@@ -90,8 +91,11 @@ the model can read and correct.
 | `archive_health` | `archive`, `verify` | Index presence and coverage (full-text docs over HTML items), open time, cache statistics, scan failures; `verify: quick` runs structural checks, `full` adds the checksum and every cluster (slow; refused over HTTP). |
 
 Read `zim://{archive}` for catalogue metadata, `zim://{archive}/{path}` for an article,
-or its section citation for the cited Markdown passage. Whole articles also accept
-`?format=text` or `?format=html`.
+or its section citation for the cited Markdown passage. Article reads are windowed: 40 000
+characters by default, `?offset=` and `?max_chars=` (≤ 200 000) page through longer ones, and a
+cut read ends with the URI that continues it. Whole articles also accept `?format=text` or
+`?format=html`. `search` and `context` results include a `resource_link` block per cited
+source, so a client can fetch it without another tool call.
 
 Tool descriptions carry their own routing advice (start with `context`, `suggest` for known
 titles, `outline` before long reads), every input field is described, and the limits the

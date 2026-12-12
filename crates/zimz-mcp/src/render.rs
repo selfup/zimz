@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 use zimz_search::{
-    ArticleResponse, ContextResponse, HealthResponse, LinksResponse, OutlineResponse,
+    ArticleResponse, ContextResponse, FindResponse, HealthResponse, LinksResponse, OutlineResponse,
     SearchResponse, SuggestResponse,
 };
 
@@ -168,6 +168,37 @@ pub fn outline(r: &OutlineResponse) -> String {
             s.title,
             s.chars,
             s.uri
+        );
+    }
+    out
+}
+
+pub fn find(r: &FindResponse) -> String {
+    let mut out = format!(
+        "{} (archive: {}, path: {}; {} chars): {} occurrence(s)\n",
+        r.title, r.archive, r.path, r.total_chars, r.occurrences
+    );
+    if r.matches.is_empty() {
+        out.push_str(
+            "No passages found. Try other words (stems match: \"growing\" finds \"grow\"), fewer words, \
+             or check the spelling.\n",
+        );
+    }
+    for (i, m) in r.matches.iter().enumerate() {
+        let _ = write!(out, "\n[{}] ", i + 1);
+        if let Some(section) = &m.section {
+            let _ = write!(out, "{section} ");
+        }
+        let _ = writeln!(out, "(offset {})\n{}\nSource: {}", m.offset, m.text, m.uri);
+    }
+    if r.more_available {
+        out.push_str("\n[more passages exist: raise max_matches or narrow the query]\n");
+    }
+    if !r.matches.is_empty() {
+        let _ = writeln!(
+            out,
+            "[read on from a passage with read_article path={} offset=<offset>]",
+            r.uri
         );
     }
     out

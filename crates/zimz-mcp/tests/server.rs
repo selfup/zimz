@@ -100,6 +100,7 @@ async fn tool_list_is_complete_annotated_and_matches_snapshot() {
         vec![
             "archive_health",
             "context",
+            "find_in_article",
             "links",
             "list_archives",
             "outline",
@@ -338,7 +339,7 @@ async fn resources_list_and_read() {
         templates
             .resource_templates
             .iter()
-            .any(|t| t.uri_template == "zim://{archive}/{path}")
+            .any(|t| t.uri_template == "zim://{archive}/{path}{?format,offset,max_chars}")
     );
 
     let r = client
@@ -425,6 +426,8 @@ async fn every_input_property_is_described_and_limits_are_bounded() {
         ("context", "per_hit_chars", 20_000),
         ("context", "max_hits", 20),
         ("links", "limit", 500),
+        ("find_in_article", "max_matches", 20),
+        ("find_in_article", "context_chars", 2000),
     ];
     for (tool, field, max) in bounds {
         let t = tools.iter().find(|t| t.name == tool).unwrap();
@@ -734,5 +737,169 @@ async fn zero_results_explain_what_to_try() {
     );
     let r = call(&client, "context", json!({"query": "zzqqxxnotaword"})).await;
     assert!(text_of(&r).contains("No excerpts found"), "{}", text_of(&r));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn find_in_article_returns_cited_passages_and_guides_errors() {
+    let client = connect().await;
+    let r = call(
+        &client,
+        "find_in_article",
+        json!({"path": format!("zim://{CLIMATE}/A/Carbon_dioxide"), "query": "atmosphere", "max_matches": 3, "context_chars": 200}),
+    )
+    .await;
+    assert_ne!(r.is_error, Some(true), "{}", text_of(&r));
+    let v = r.structured_content.clone().expect("structured");
+    assert_eq!(v["title"], "Carbon dioxide");
+    let matches = v["matches"].as_array().unwrap();
+    assert!(!matches.is_empty() && matches.len() <= 3);
+    assert!(v["total_chars"].as_u64().unwrap() > 1000);
+    assert!(v["occurrences"].as_u64().unwrap() >= matches.len() as u64);
+    for m in matches {
+        assert!(m["uri"].as_str().unwrap().starts_with("zim://"));
+        assert!(m["text"].as_str().unwrap().chars().count() <= 260);
+        assert!(m["offset"].is_u64());
+        assert!(m.get("matched_terms").is_none(), "slim: {m}");
+    }
+    let text = text_of(&r);
+    assert!(
+        text.contains("offset") && text.contains("read_article"),
+        "{text}"
+    );
+
+    // the reported offset continues in read_article
+    let first = &matches[0];
+    let read = call(
+        &client,
+        "read_article",
+        json!({"path": v["uri"], "offset": first["offset"], "max_chars": 50}),
+    )
+    .await;
+    let content = read.structured_content.unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        first["text"]
+            .as_str()
+            .unwrap()
+            .starts_with(content.trim_end()),
+        "{content}"
+    );
+
+    // unknown article: a tool error with candidates, not a protocol error
+    let missing = call(
+        &client,
+        "find_in_article",
+        json!({"archive": CLIMATE, "path": "A/Carbon_dioxid", "query": "x"}),
+    )
+    .await;
+    assert_eq!(missing.is_error, Some(true));
+    assert!(
+        text_of(&missing).contains("Similar titles"),
+        "{}",
+        text_of(&missing)
+    );
+    let empty = call(
+        &client,
+        "find_in_article",
+        json!({"archive": CLIMATE, "path": "A/Carbon_dioxide", "query": " "}),
+    )
+    .await;
+    assert_eq!(empty.is_error, Some(true));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn search_and_context_add_resource_links_for_their_citations() {
+    let client = connect().await;
+    for (tool, args) in [
+        ("search", json!({"query": "carbon dioxide", "limit": 4})),
+        ("context", json!({"query": "carbon dioxide", "max_hits": 3})),
+    ] {
+        let r = call(&client, tool, args).await;
+        let links: Vec<_> = r
+            .content
+            .iter()
+            .filter_map(|c| c.as_resource_link())
+            .collect();
+        assert!(!links.is_empty(), "{tool} has no resource links");
+        let uris: Vec<&str> = links.iter().map(|l| l.uri.as_str()).collect();
+        let mut unique = uris.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), uris.len(), "{tool}: duplicates {uris:?}");
+        for l in &links {
+            assert!(l.uri.starts_with("zim://"), "{}", l.uri);
+            assert_eq!(l.mime_type.as_deref(), Some("text/markdown"));
+            assert_ne!(l.name, "");
+        }
+        // each link is readable through resources/read
+        let read = client
+            .read_resource(ReadResourceRequestParams::new(links[0].uri.clone()))
+            .await
+            .unwrap();
+        assert_eq!(read.contents.len(), 1);
+    }
+    // an error result carries no links
+    let bad = call(
+        &client,
+        "search",
+        json!({"query": "x", "archives": ["nope"]}),
+    )
+    .await;
+    if bad.is_error == Some(true) {
+        assert!(bad.content.iter().all(|c| c.as_resource_link().is_none()));
+    }
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn resource_reads_are_windowed_and_say_how_to_continue() {
+    let client = connect().await;
+    let uri = format!("zim://{CLIMATE}/A/Carbon_dioxide");
+    let read = |uri: String| {
+        let client = &client;
+        async move {
+            let r = client
+                .read_resource(ReadResourceRequestParams::new(uri))
+                .await
+                .unwrap();
+            let ResourceContents::TextResourceContents { text, .. } = &r.contents[0] else {
+                panic!("expected text");
+            };
+            text.clone()
+        }
+    };
+    let whole = read(uri.clone()).await;
+    assert!(!whole.contains("[truncated:"), "fits the default window");
+
+    // a small window is cut, bounded, and names the URI that continues it
+    let first = read(format!("{uri}?max_chars=500")).await;
+    let (body, trailer) = first.split_once("\n\n[truncated:").expect("trailer");
+    assert_eq!(body.chars().count(), 500);
+    let next = trailer
+        .split("read on at ")
+        .nth(1)
+        .unwrap()
+        .trim_end_matches(']');
+    assert_eq!(next, format!("{uri}?max_chars=500&offset=500"));
+
+    // following it returns the next window, and the pieces rebuild the article
+    let second = read(next.to_string()).await;
+    let second_body = second.split("\n\n[truncated:").next().unwrap();
+    assert!(whole.starts_with(&format!("{body}{second_body}")));
+
+    // the last window has no trailer; format and fragment survive; limits clamp
+    let tail = read(format!("{uri}?offset=100000000")).await;
+    assert!(!tail.contains("[truncated:"));
+    let text = read(format!("{uri}?format=text&max_chars=300")).await;
+    assert!(
+        text.contains("?format=text&max_chars=300&offset=300"),
+        "{text}"
+    );
+    let huge = read(format!("{uri}?max_chars=99999999999")).await;
+    assert!(huge.len() <= 200_000 * 4 + 400);
     client.cancel().await.unwrap();
 }
