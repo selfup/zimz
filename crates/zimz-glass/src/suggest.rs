@@ -220,7 +220,7 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
                 return false;
             };
             pos = p;
-            let projected = pos + (n - i) as u32;
+            let projected = pos.saturating_add((n - i) as u32);
             if projected - base > window {
                 b = projected;
                 break;
@@ -564,6 +564,19 @@ mod tests {
         assert!(phrase_matches(&[vec![1, 7], vec![8], vec![9]], 3));
         assert!(!phrase_matches(&[vec![], vec![1]], 2));
         assert!(phrase_matches(&[vec![4]], 1), "single term");
+    }
+
+    #[test]
+    fn phrase_matching_survives_positions_near_the_limit() {
+        // positions come from the file, so a hostile index can put them anywhere
+        let max = u32::MAX;
+        assert!(phrase_matches(&[vec![max - 1], vec![max]], 2));
+        assert!(phrase_matches(
+            &[vec![max - 2], vec![max - 1], vec![max]],
+            3
+        ));
+        assert!(!phrase_matches(&[vec![0], vec![max]], 2));
+        assert!(!phrase_matches(&[vec![max], vec![max]], 2), "same position");
     }
 
     #[test]

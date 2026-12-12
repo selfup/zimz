@@ -318,10 +318,16 @@ pub(crate) fn read_cluster_blob(
         if table_size as u64 > cfg.max_decompressed {
             return Err(too_large(table_size as u64));
         }
-        let mut data = vec![0u8; table_size];
-        data[..width].copy_from_slice(&head[..width]);
-        r.read_exact(&mut data[width..])
+        // The table size is only a claim until the data is there, so let the buffer grow
+        // with what the decoder actually produces instead of reserving it up front.
+        let mut data = Vec::with_capacity(table_size.min(64 << 10));
+        data.extend_from_slice(&head[..width]);
+        Read::take(&mut *r, (table_size - width) as u64)
+            .read_to_end(&mut data)
             .map_err(|e| decode_error(&e))?;
+        if data.len() != table_size {
+            return Err(Error::corrupt("cluster ends before the requested blob"));
+        }
         let offsets = parse_offsets(&data, width, cfg.max_blobs, None)?;
 
         let (start, end) = offsets
@@ -747,6 +753,76 @@ mod more_tests {
         };
         assert_eq!(cluster.blob_count(), n);
         assert!(read() >= compressed - 1);
+    }
+
+    /// Remembers the largest single allocation each thread asked for.
+    #[cfg(feature = "zstd-c")]
+    struct Tracking;
+
+    #[cfg(feature = "zstd-c")]
+    thread_local! {
+        static LARGEST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[cfg(feature = "zstd-c")]
+    // SAFETY: forwards every call to the system allocator unchanged.
+    unsafe impl std::alloc::GlobalAlloc for Tracking {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
+            unsafe { std::alloc::System.alloc(layout) }
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+            let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
+            unsafe { std::alloc::System.alloc_zeroed(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+            unsafe { std::alloc::System.dealloc(ptr, layout) }
+        }
+
+        unsafe fn realloc(
+            &self,
+            ptr: *mut u8,
+            layout: std::alloc::Layout,
+            new_size: usize,
+        ) -> *mut u8 {
+            let _ = LARGEST.try_with(|l| l.set(l.get().max(new_size)));
+            unsafe { std::alloc::System.realloc(ptr, layout, new_size) }
+        }
+    }
+
+    #[cfg(feature = "zstd-c")]
+    #[global_allocator]
+    static ALLOCATOR: Tracking = Tracking;
+
+    /// A few bytes of compressed data must not make the reader reserve what the offset
+    /// table merely claims.
+    #[cfg(feature = "zstd-c")]
+    #[test]
+    fn a_huge_claimed_table_does_not_allocate_before_the_data_arrives() {
+        let claimed: u32 = 1 << 30;
+        let mut payload = claimed.to_le_bytes().to_vec();
+        payload.extend_from_slice(&[0u8; 16]);
+        let mut c = vec![5u8];
+        c.extend_from_slice(&zstd::bulk::compress(&payload, 1).unwrap());
+        let src = MemorySource::new(c);
+        let big = ClusterReadConfig {
+            max_decompressed: 1 << 31,
+            max_blobs: 1 << 30,
+        };
+        LARGEST.with(|l| l.set(0));
+        let result = read_cluster_blob(&src, 0, 0, 0, &big);
+        let largest = LARGEST.with(std::cell::Cell::get);
+        assert!(
+            matches!(result, Err(Error::Corrupt(_))),
+            "a table longer than the payload is corrupt: {result:?}"
+        );
+        assert!(
+            largest < 1 << 20,
+            "reserved {largest} bytes for a {}-byte payload",
+            payload.len()
+        );
     }
 
     #[cfg(feature = "zstd-c")]

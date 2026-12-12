@@ -125,7 +125,10 @@
             "open_ms",
             "article_count",
             "has_fulltext_index",
+            "fulltext_docs",
+            "fulltext_coverage",
             "has_title_index",
+            "title_docs",
             "has_title_listing",
             "checksum",
             "problems",
@@ -361,6 +364,7 @@
             "archive",
             "path",
             "title",
+            "section",
             "uri",
             "score",
             "text",
@@ -499,6 +503,7 @@
           "required": [
             "text",
             "path",
+            "title",
             "uri",
             "exists"
           ],
@@ -542,7 +547,8 @@
         "path",
         "title",
         "links",
-        "total"
+        "total",
+        "next_offset"
       ],
       "type": "object"
     },
@@ -741,14 +747,28 @@
             "name",
             "file",
             "uuid",
+            "title",
+            "description",
+            "language",
+            "creator",
+            "publisher",
+            "date",
+            "flavour",
+            "scraper",
             "tags",
+            "category",
             "size_bytes",
             "entry_count",
             "article_count",
             "media_count",
+            "html_count",
             "has_fulltext_index",
             "has_title_index",
+            "fulltext_docs",
+            "title_docs",
+            "search_mode",
             "priority",
+            "main_page",
             "zim_version",
             "adapter"
           ],
@@ -1104,7 +1124,8 @@
             "uri",
             "content",
             "offset",
-            "total_chars"
+            "total_chars",
+            "next_offset"
           ],
           "type": "object"
         }
@@ -1212,8 +1233,14 @@
         "format",
         "content",
         "offset",
+        "next_offset",
         "total_chars",
         "truncated",
+        "word_count",
+        "outline",
+        "links_count",
+        "section",
+        "redirected_from",
         "adapter"
       ],
       "type": "object"
@@ -1397,6 +1424,8 @@
             "score",
             "percent",
             "mode",
+            "snippet",
+            "word_count",
             "partial"
           ],
           "type": "object"
@@ -1460,6 +1489,7 @@
         "query",
         "hits",
         "total_estimate",
+        "next_cursor",
         "phrases",
         "fallback_used",
         "archives_searched",
