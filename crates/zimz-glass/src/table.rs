@@ -5,6 +5,7 @@
 //! `glass_cursor.cc`). All tables of a single-file database share one block-number
 //! space: block `n` lives at byte `n * block_size` of the database.
 
+use std::cell::Cell;
 use std::io::Read;
 
 use crate::version::RootInfo;
@@ -21,6 +22,17 @@ const I_LAST_BIT: u8 = 0x40;
 const I_FIRST_BIT: u8 = 0x20;
 const ITEM_SIZE_MASK: u16 = 0x1fff;
 pub const MAX_KEY_LEN: usize = 255;
+
+thread_local! {
+    static DESCENTS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Root-to-leaf descents ([`Cursor::find_entry`] calls) made by the current thread so far.
+/// A diagnostic for tests and profiling: each descent touches one block per tree level,
+/// which is what dominates a query that looks up many keys.
+pub fn descents() -> u64 {
+    DESCENTS.with(Cell::get)
+}
 
 fn read2(b: &[u8], at: usize) -> Result<usize> {
     match b.get(at..at + 2) {
@@ -209,6 +221,7 @@ impl<'a> Cursor<'a> {
     /// whether the key was found exactly. When every key is greater, the cursor sits on
     /// the first entry and `false` is returned.
     pub fn find_entry(&mut self, key: &[u8]) -> Result<bool> {
+        DESCENTS.with(|d| d.set(d.get() + 1));
         if self.empty {
             self.positioned = false;
             self.after_end = true;
@@ -238,6 +251,30 @@ impl<'a> Cursor<'a> {
             let _ = self.prev_default(0)?;
         }
         Ok(exact && !truncated)
+    }
+
+    /// [`Cursor::find_entry`] for callers that look up keys in roughly increasing order
+    /// (one term's position lists for consecutive documents, for instance). When `key`
+    /// falls inside the leaf block the cursor is already on, only that block is searched;
+    /// otherwise this is a full descent. The result is always the same as `find_entry`'s.
+    pub fn seek(&mut self, key: &[u8]) -> Result<bool> {
+        if self.positioned && !self.after_end && !self.empty && key.len() <= MAX_KEY_LEN {
+            let p = self.leaf()?;
+            let dir_end = Self::dir_end(p);
+            let last = (dir_end > DIR_START)
+                .then(|| leaf_item(p, dir_end - D2))
+                .transpose()?;
+            if last
+                .is_some_and(|l| compare(key, 1, l.key, l.component) != std::cmp::Ordering::Greater)
+            {
+                let (c, exact) = Self::find_in_leaf(p, key)?;
+                if c >= DIR_START {
+                    self.levels[0].c = c;
+                    return Ok(exact);
+                }
+            }
+        }
+        self.find_entry(key)
     }
 
     fn find_in_branch(p: &[u8], key: &[u8]) -> Result<usize> {

@@ -1,0 +1,6131 @@
+{
+  "noTitleListingV0": [
+    {
+      "hits": [
+        {
+          "docid": 2337,
+          "path": "C/A_Big_Fix",
+          "target": "A_Big_Fix",
+          "title": "A Big Fix",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 2077,
+          "path": "C/A_Children's_Bible",
+          "target": "A_Children's_Bible",
+          "title": "A Children's Bible",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 1794,
+          "path": "C/A_Perfect_Planet",
+          "target": "A_Perfect_Planet",
+          "title": "A Perfect Planet",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 1793,
+          "path": "C/A_Green_New_Deal",
+          "target": "A_Green_New_Deal",
+          "title": "A Green New Deal",
+          "weight": "402e3fb1f288242e"
+        },
+        {
+          "docid": 2338,
+          "path": "C/A_Planet_to_Win",
+          "target": "A_Planet_to_Win",
+          "title": "A Planet to Win",
+          "weight": "402e3fb1f288242e"
+        },
+        {
+          "docid": 2598,
+          "path": "C/A_Life_on_Our_Planet",
+          "target": "A_Life_on_Our_Planet",
+          "title": "A Life on Our Planet",
+          "weight": "402e3dba6b650264"
+        },
+        {
+          "docid": 1082,
+          "path": "C/David_A._Hodell",
+          "target": "David_A._Hodell",
+          "title": "David A. Hodell",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 1132,
+          "path": "C/Gwyn_A._Beattie",
+          "target": "Gwyn_A._Beattie",
+          "title": "Gwyn A. Beattie",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 3269,
+          "path": "C/John_A._Church",
+          "target": "John_A._Church",
+          "title": "John A. Church",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 1426,
+          "path": "C/Margaret_A._Davidson",
+          "target": "Margaret_A._Davidson",
+          "title": "Margaret A. Davidson",
+          "weight": "40251c21b65347e3"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "a",
+      "total": 691
+    },
+    {
+      "hits": [
+        {
+          "docid": 1288,
+          "path": "C/C._Vernon_Cole",
+          "target": "C._Vernon_Cole",
+          "title": "C. Vernon Cole",
+          "weight": "40307dcf32b2e6f0"
+        },
+        {
+          "docid": 1573,
+          "path": "C/Christopher_C._Horner",
+          "target": "Christopher_C._Horner",
+          "title": "Christopher C. Horner",
+          "weight": "40265b0c640b9532"
+        },
+        {
+          "docid": 3128,
+          "path": "C/Amy_C._Clement",
+          "target": "Amy_C._Clement",
+          "title": "Amy C. Clement",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 2098,
+          "path": "C/Brian_C._O'Neill",
+          "target": "Brian_C._O'Neill",
+          "title": "Brian C. O'Neill",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3155,
+          "path": "C/Caroline_C._Ummenhofer",
+          "target": "Caroline_C._Ummenhofer",
+          "title": "Caroline C. Ummenhofer",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 1638,
+          "path": "C/Gerard_C._Bond",
+          "target": "Gerard_C._Bond",
+          "title": "Gerard C. Bond",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 1396,
+          "path": "C/Howard_C._Kauffmann",
+          "target": "Howard_C._Kauffmann",
+          "title": "Howard C. Kauffmann",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 144,
+          "path": "C/Mark_C._Urban",
+          "target": "Mark_C._Urban",
+          "title": "Mark C. Urban",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3298,
+          "path": "C/Michael_C._Burgess",
+          "target": "Michael_C._Burgess",
+          "title": "Michael C. Burgess",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3496,
+          "path": "C/Milan_Area_C",
+          "target": "Milan_Area_C",
+          "title": "Milan Area C",
+          "weight": "40265aec50deae57"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "c",
+      "total": 1187
+    },
+    {
+      "hits": [
+        {
+          "docid": 2877,
+          "path": "C/Candis_Callison",
+          "target": "Candis_Callison",
+          "title": "Candis Callison",
+          "weight": "400509857843f284"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "400509857843f284"
+        },
+        {
+          "docid": 356,
+          "path": "C/HiPACT_(carbon_capture)",
+          "target": "HiPACT_(carbon_capture)",
+          "title": "HiPACT (carbon capture)",
+          "weight": "400508d6354862ba"
+        },
+        {
+          "docid": 766,
+          "path": "C/Carbon_capture_and_storage",
+          "target": "Carbon_capture_and_storage",
+          "title": "Carbon capture and storage",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 2611,
+          "path": "C/Carbon_capture_and_utilization",
+          "target": "Carbon_capture_and_utilization",
+          "title": "Carbon capture and utilization",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 255,
+          "path": "C/Carbon_pricing_in_Canada",
+          "target": "Carbon_pricing_in_Canada",
+          "title": "Carbon pricing in Canada",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 1435,
+          "path": "C/Microbial_electrolysis_carbon_capture",
+          "target": "Microbial_electrolysis_carbon_capture",
+          "title": "Microbial electrolysis carbon capture",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 1014,
+          "path": "C/Adaptive_capacity",
+          "target": "Adaptive_capacity",
+          "title": "Adaptive capacity",
+          "weight": "400507cf66316ad1"
+        },
+        {
+          "docid": 1536,
+          "path": "C/Alizé_Carrère",
+          "target": "Alizé_Carrère",
+          "title": "Alizé Carrère",
+          "weight": "400507cf66316ad1"
+        },
+        {
+          "docid": 2083,
+          "path": "C/Anny_Cazenave",
+          "target": "Anny_Cazenave",
+          "title": "Anny Cazenave",
+          "weight": "400507cf66316ad1"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ca",
+      "total": 229
+    },
+    {
+      "hits": [
+        {
+          "docid": 515,
+          "path": "C/Carbon_Brief",
+          "target": "Carbon_Brief",
+          "title": "Carbon Brief",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 2878,
+          "path": "C/Carbon_Clear",
+          "target": "Carbon_Clear",
+          "title": "Carbon Clear",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 1291,
+          "path": "C/Carbon_Engineering",
+          "target": "Carbon_Engineering",
+          "title": "Carbon Engineering",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3148,
+          "path": "C/Carbon_Lighthouse",
+          "target": "Carbon_Lighthouse",
+          "title": "Carbon Lighthouse",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3150,
+          "path": "C/Carbon_Tracker",
+          "target": "Carbon_Tracker",
+          "title": "Carbon Tracker",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 2610,
+          "path": "C/Carbon_Trust",
+          "target": "Carbon_Trust",
+          "title": "Carbon Trust",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 253,
+          "path": "C/Carbon_accounting",
+          "target": "Carbon_accounting",
+          "title": "Carbon accounting",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 516,
+          "path": "C/Carbon_bubble",
+          "target": "Carbon_bubble",
+          "title": "Carbon bubble",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3151,
+          "path": "C/Carbon_budget",
+          "target": "Carbon_budget",
+          "title": "Carbon budget",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "402af2f70553e676"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "carbon",
+      "total": 121
+    },
+    {
+      "hits": [
+        {
+          "docid": 2610,
+          "path": "C/Carbon_Trust",
+          "target": "Carbon_Trust",
+          "title": "Carbon Trust",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 253,
+          "path": "C/Carbon_accounting",
+          "target": "Carbon_accounting",
+          "title": "Carbon accounting",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 516,
+          "path": "C/Carbon_bubble",
+          "target": "Carbon_bubble",
+          "title": "Carbon bubble",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3151,
+          "path": "C/Carbon_budget",
+          "target": "Carbon_budget",
+          "title": "Carbon budget",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "402af2f70553e676"
+        }
+      ],
+      "limit": 5,
+      "offset": 5,
+      "query": "carbon",
+      "total": 121
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 1050,
+          "path": "C/Climate_change_and_children",
+          "target": "Climate_change_and_children",
+          "title": "Climate change and children",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 3423,
+          "path": "C/Climate_change_in_China",
+          "target": "Climate_change_in_China",
+          "title": "Climate change in China",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 1013,
+          "path": "C/Abrupt_climate_change",
+          "target": "Abrupt_climate_change",
+          "title": "Abrupt climate change",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1299,
+          "path": "C/Chicago_Climate_Exchange",
+          "target": "Chicago_Climate_Exchange",
+          "title": "Chicago Climate Exchange",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "400b1578f56be56a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate ch",
+      "total": 364
+    },
+    {
+      "hits": [
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "402a0ad1437db39c"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 776,
+          "path": "C/Climate_Change_Commission",
+          "target": "Climate_Change_Commission",
+          "title": "Climate Change Commission",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 263,
+          "path": "C/Climate_Change_Committee",
+          "target": "Climate_Change_Committee",
+          "title": "Climate Change Committee",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 1576,
+          "path": "C/Climate_Change_Denial",
+          "target": "Climate_Change_Denial",
+          "title": "Climate Change Denial",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 525,
+          "path": "C/Climate_Change_TV",
+          "target": "Climate_Change_TV",
+          "title": "Climate Change TV",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2892,
+          "path": "C/Climate_change_acronyms",
+          "target": "Climate_change_acronyms",
+          "title": "Climate change acronyms",
+          "weight": "402a091f89e0079c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change",
+      "total": 355
+    },
+    {
+      "hits": [
+        {
+          "docid": 1843,
+          "path": "C/Climate_change_in_India",
+          "target": "Climate_change_in_India",
+          "title": "Climate change in India",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 1844,
+          "path": "C/Climate_change_in_Indiana",
+          "target": "Climate_change_in_Indiana",
+          "title": "Climate change in Indiana",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 1845,
+          "path": "C/Climate_change_in_Indonesia",
+          "target": "Climate_change_in_Indonesia",
+          "title": "Climate change in Indonesia",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 41,
+          "path": "C/Climate_change_in_Afghanistan",
+          "target": "Climate_change_in_Afghanistan",
+          "title": "Climate change in Afghanistan",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 2124,
+          "path": "C/Climate_change_in_Africa",
+          "target": "Climate_change_in_Africa",
+          "title": "Climate change in Africa",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3422,
+          "path": "C/Climate_change_in_Alabama",
+          "target": "Climate_change_in_Alabama",
+          "title": "Climate change in Alabama",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3172,
+          "path": "C/Climate_change_in_Alaska",
+          "target": "Climate_change_in_Alaska",
+          "title": "Climate change in Alaska",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3173,
+          "path": "C/Climate_change_in_Algeria",
+          "target": "Climate_change_in_Algeria",
+          "title": "Climate change in Algeria",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 276,
+          "path": "C/Climate_change_in_Antarctica",
+          "target": "Climate_change_in_Antarctica",
+          "title": "Climate change in Antarctica",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 528,
+          "path": "C/Climate_change_in_Argentina",
+          "target": "Climate_change_in_Argentina",
+          "title": "Climate change in Argentina",
+          "weight": "4033664305d01080"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in",
+      "total": 177
+    },
+    {
+      "hits": [
+        {
+          "docid": 41,
+          "path": "C/Climate_change_in_Afghanistan",
+          "target": "Climate_change_in_Afghanistan",
+          "title": "Climate change in Afghanistan",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 2124,
+          "path": "C/Climate_change_in_Africa",
+          "target": "Climate_change_in_Africa",
+          "title": "Climate change in Africa",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3422,
+          "path": "C/Climate_change_in_Alabama",
+          "target": "Climate_change_in_Alabama",
+          "title": "Climate change in Alabama",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3172,
+          "path": "C/Climate_change_in_Alaska",
+          "target": "Climate_change_in_Alaska",
+          "title": "Climate change in Alaska",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3173,
+          "path": "C/Climate_change_in_Algeria",
+          "target": "Climate_change_in_Algeria",
+          "title": "Climate change in Algeria",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 276,
+          "path": "C/Climate_change_in_Antarctica",
+          "target": "Climate_change_in_Antarctica",
+          "title": "Climate change in Antarctica",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 528,
+          "path": "C/Climate_change_in_Argentina",
+          "target": "Climate_change_in_Argentina",
+          "title": "Climate change in Argentina",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 42,
+          "path": "C/Climate_change_in_Arizona",
+          "target": "Climate_change_in_Arizona",
+          "title": "Climate change in Arizona",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 43,
+          "path": "C/Climate_change_in_Arkansas",
+          "target": "Climate_change_in_Arkansas",
+          "title": "Climate change in Arkansas",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 1311,
+          "path": "C/Climate_change_in_Asia",
+          "target": "Climate_change_in_Asia",
+          "title": "Climate change in Asia",
+          "weight": "4031b66fa068acac"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in ",
+      "total": 156
+    },
+    {
+      "hits": [
+        {
+          "docid": 1485,
+          "path": "C/Sea_level_rise",
+          "target": "Sea_level_rise",
+          "title": "Sea level rise",
+          "weight": "401fe042103b16be"
+        },
+        {
+          "docid": 2024,
+          "path": "C/Sea_level_rise_in_New_Zealand",
+          "target": "Sea_level_rise_in_New_Zealand",
+          "title": "Sea level rise in New Zealand",
+          "weight": "401fda0a9fb961a6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "sea l",
+      "total": 2
+    },
+    {
+      "hits": [
+        {
+          "docid": 858,
+          "path": "C/Glacier_Loss_Day",
+          "target": "Glacier_Loss_Day",
+          "title": "Glacier Loss Day",
+          "weight": "40399077c592cccf"
+        },
+        {
+          "docid": 2715,
+          "path": "C/Horstman_Glacier",
+          "target": "Horstman_Glacier",
+          "title": "Horstman Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 2292,
+          "path": "C/Spalte_Glacier",
+          "target": "Spalte_Glacier",
+          "title": "Spalte Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 1231,
+          "path": "C/Thwaites_Glacier",
+          "target": "Thwaites_Glacier",
+          "title": "Thwaites Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 2325,
+          "path": "C/World_Glacier_Monitoring_Service",
+          "target": "World_Glacier_Monitoring_Service",
+          "title": "World Glacier Monitoring Service",
+          "weight": "403315acb6b1ff7a"
+        },
+        {
+          "docid": 682,
+          "path": "C/Retreat_of_glaciers_since_1850",
+          "target": "Retreat_of_glaciers_since_1850",
+          "title": "Retreat of glaciers since 1850",
+          "weight": "4029384dd79f9144"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "glacier",
+      "total": 6
+    },
+    {
+      "hits": [
+        {
+          "docid": 1400,
+          "path": "C/Ice_Memory",
+          "target": "Ice_Memory",
+          "title": "Ice Memory",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 1137,
+          "path": "C/Ice_age",
+          "target": "Ice_age",
+          "title": "Ice age",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 2994,
+          "path": "C/Ice_sheet",
+          "target": "Ice_sheet",
+          "title": "Ice sheet",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 879,
+          "path": "C/Ice_shelf",
+          "target": "Ice_shelf",
+          "title": "Ice shelf",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 1399,
+          "path": "C/Ice-sheet_model",
+          "target": "Ice-sheet_model",
+          "title": "Ice-sheet model",
+          "weight": "40335d72bf652a24"
+        },
+        {
+          "docid": 881,
+          "path": "C/Ice–albedo_feedback",
+          "target": "Ice–albedo_feedback",
+          "title": "Ice–albedo feedback",
+          "weight": "40335d72bf652a24"
+        },
+        {
+          "docid": 1138,
+          "path": "C/Ice_shelf_basal_channels",
+          "target": "Ice_shelf_basal_channels",
+          "title": "Ice shelf basal channels",
+          "weight": "40335c304fba91c1"
+        },
+        {
+          "docid": 2993,
+          "path": "C/Ice_on_Fire_(2019_film)",
+          "target": "Ice_on_Fire_(2019_film)",
+          "title": "Ice on Fire (2019 film)",
+          "weight": "40335b8f279f498f"
+        },
+        {
+          "docid": 1040,
+          "path": "C/Chasing_Ice",
+          "target": "Chasing_Ice",
+          "title": "Chasing Ice",
+          "weight": "402d04f9550e9e94"
+        },
+        {
+          "docid": 2086,
+          "path": "C/Arctic_ice_pack",
+          "target": "Arctic_ice_pack",
+          "title": "Arctic ice pack",
+          "weight": "402d031605faaa04"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ice",
+      "total": 29
+    },
+    {
+      "hits": [
+        {
+          "docid": 2707,
+          "path": "C/Green_Gicumbi",
+          "target": "Green_Gicumbi",
+          "title": "Green Gicumbi",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1907,
+          "path": "C/Green_Revolution",
+          "target": "Green_Revolution",
+          "title": "Green Revolution",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 106,
+          "path": "C/Green_bank",
+          "target": "Green_bank",
+          "title": "Green bank",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 592,
+          "path": "C/Green_bond",
+          "target": "Green_bond",
+          "title": "Green bond",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 3246,
+          "path": "C/Green_computing",
+          "target": "Green_computing",
+          "title": "Green computing",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1654,
+          "path": "C/Green_conventions",
+          "target": "Green_conventions",
+          "title": "Green conventions",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 2708,
+          "path": "C/Green_development",
+          "target": "Green_development",
+          "title": "Green development",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1655,
+          "path": "C/Green_economy",
+          "target": "Green_economy",
+          "title": "Green economy",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 868,
+          "path": "C/Green_growth",
+          "target": "Green_growth",
+          "title": "Green growth",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 349,
+          "path": "C/Green_hydrogen",
+          "target": "Green_hydrogen",
+          "title": "Green hydrogen",
+          "weight": "402fe7f8ab484fe6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "green",
+      "total": 105
+    },
+    {
+      "hits": [
+        {
+          "docid": 2039,
+          "path": "C/Temperature_gradient",
+          "target": "Temperature_gradient",
+          "title": "Temperature gradient",
+          "weight": "4035bf9dab7e8f57"
+        },
+        {
+          "docid": 704,
+          "path": "C/Temperature_record_of_the_last_2,000_years",
+          "target": "Temperature_record_of_the_last_2,000_years",
+          "title": "Temperature record of the last 2,000 years",
+          "weight": "4035b94127ca4c39"
+        },
+        {
+          "docid": 2259,
+          "path": "C/Ocean_temperature",
+          "target": "Ocean_temperature",
+          "title": "Ocean temperature",
+          "weight": "40304fb2cf0d1e42"
+        },
+        {
+          "docid": 1128,
+          "path": "C/Global_surface_temperature",
+          "target": "Global_surface_temperature",
+          "title": "Global surface temperature",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 3242,
+          "path": "C/Global_temperature_record",
+          "target": "Global_temperature_record",
+          "title": "Global temperature record",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 1675,
+          "path": "C/Instrumental_temperature_record",
+          "target": "Instrumental_temperature_record",
+          "title": "Instrumental temperature record",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 2798,
+          "path": "C/Satellite_temperature_measurement",
+          "target": "Satellite_temperature_measurement",
+          "title": "Satellite temperature measurement",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 685,
+          "path": "C/Sea_surface_temperature",
+          "target": "Sea_surface_temperature",
+          "title": "Sea surface temperature",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 92,
+          "path": "C/Fixed_anvil_temperature_hypothesis",
+          "target": "Fixed_anvil_temperature_hypothesis",
+          "title": "Fixed anvil temperature hypothesis",
+          "weight": "40304d93a0aa2548"
+        },
+        {
+          "docid": 463,
+          "path": "C/UAH_satellite_temperature_dataset",
+          "target": "UAH_satellite_temperature_dataset",
+          "title": "UAH satellite temperature dataset",
+          "weight": "40304d93a0aa2548"
+        },
+        {
+          "docid": 874,
+          "path": "C/Highest_temperature_recorded_on_Earth",
+          "target": "Highest_temperature_recorded_on_Earth",
+          "title": "Highest temperature recorded on Earth",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 357,
+          "path": "C/Hockey_stick_graph_(global_temperature)",
+          "target": "Hockey_stick_graph_(global_temperature)",
+          "title": "Hockey stick graph (global temperature)",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 1167,
+          "path": "C/Microwave_Sounding_Unit_temperature_measurements",
+          "target": "Microwave_Sounding_Unit_temperature_measurements",
+          "title": "Microwave Sounding Unit temperature measurements",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 1238,
+          "path": "C/U.S._state_and_territory_temperature_extremes",
+          "target": "U.S._state_and_territory_temperature_extremes",
+          "title": "U.S. state and territory temperature extremes",
+          "weight": "40304a65e3d98bfd"
+        },
+        {
+          "docid": 631,
+          "path": "C/List_of_large-scale_temperature_reconstructions_of_the_last_2,000_years",
+          "target": "List_of_large-scale_temperature_reconstructions_of_the_last_2,000_years",
+          "title": "List of large-scale temperature reconstructions of the last 2,000 years",
+          "weight": "403046b21842aad7"
+        }
+      ],
+      "limit": 20,
+      "offset": 0,
+      "query": "temperature",
+      "total": 15
+    },
+    {
+      "hits": [
+        {
+          "docid": 1528,
+          "path": "C/1997–98_El_Niño_event",
+          "target": "1997–98_El_Niño_event",
+          "title": "1997–98 El Niño event",
+          "weight": "4026d5ecbb295144"
+        },
+        {
+          "docid": 2591,
+          "path": "C/2014–2016_El_Niño_event",
+          "target": "2014–2016_El_Niño_event",
+          "title": "2014–2016 El Niño event",
+          "weight": "4026d5ecbb295144"
+        },
+        {
+          "docid": 2407,
+          "path": "C/El_Niño–Southern_Oscillation",
+          "target": "El_Niño–Southern_Oscillation",
+          "title": "El Niño–Southern Oscillation",
+          "weight": "4026d5ecbb295144"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "el ni",
+      "total": 3
+    },
+    {
+      "hits": [
+        {
+          "docid": 1722,
+          "path": "C/Paris_Agreement",
+          "target": "Paris_Agreement",
+          "title": "Paris Agreement",
+          "weight": "4039e7d6840fae08"
+        },
+        {
+          "docid": 413,
+          "path": "C/Pathway_to_Paris",
+          "target": "Pathway_to_Paris",
+          "title": "Pathway to Paris",
+          "weight": "40336c99db6ace0c"
+        },
+        {
+          "docid": 3489,
+          "path": "C/List_of_parties_to_the_Paris_Agreement",
+          "target": "List_of_parties_to_the_Paris_Agreement",
+          "title": "List of parties to the Paris Agreement",
+          "weight": "4033678d27c920b4"
+        },
+        {
+          "docid": 2825,
+          "path": "C/United_States_withdrawal_from_the_Paris_Agreement",
+          "target": "United_States_withdrawal_from_the_Paris_Agreement",
+          "title": "United States withdrawal from the Paris Agreement",
+          "weight": "4033678d27c920b4"
+        },
+        {
+          "docid": 303,
+          "path": "C/Cooperative_Mechanisms_under_Article_6_of_the_Paris_Agreement",
+          "target": "Cooperative_Mechanisms_under_Article_6_of_the_Paris_Agreement",
+          "title": "Cooperative Mechanisms under Article 6 of the Paris Agreement",
+          "weight": "403365a911a324de"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "paris",
+      "total": 5
+    },
+    {
+      "hits": [
+        {
+          "docid": 2145,
+          "path": "C/Coral_bleaching",
+          "target": "Coral_bleaching",
+          "title": "Coral bleaching",
+          "weight": "4039e7d6840fae08"
+        },
+        {
+          "docid": 2654,
+          "path": "C/Coral_Triangle_Initiative",
+          "target": "Coral_Triangle_Initiative",
+          "title": "Coral Triangle Initiative",
+          "weight": "4039e627110456bb"
+        },
+        {
+          "docid": 2916,
+          "path": "C/Coral_in_non-tropical_regions",
+          "target": "Coral_in_non-tropical_regions",
+          "title": "Coral in non-tropical regions",
+          "weight": "4039e2c8d341a096"
+        },
+        {
+          "docid": 1402,
+          "path": "C/International_Coral_Reef_Initiative",
+          "target": "International_Coral_Reef_Initiative",
+          "title": "International Coral Reef Initiative",
+          "weight": "40336b566f735a28"
+        },
+        {
+          "docid": 2163,
+          "path": "C/Environmental_issues_with_coral_reefs",
+          "target": "Environmental_issues_with_coral_reefs",
+          "title": "Environmental issues with coral reefs",
+          "weight": "40336a132d8b638e"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "coral",
+      "total": 5
+    },
+    {
+      "hits": [
+        {
+          "docid": 3201,
+          "path": "C/Effects_of_cars",
+          "target": "Effects_of_cars",
+          "title": "Effects of cars",
+          "weight": "4038cde98bb7c41c"
+        },
+        {
+          "docid": 565,
+          "path": "C/Effects_of_climate_change",
+          "target": "Effects_of_climate_change",
+          "title": "Effects of climate change",
+          "weight": "4038cc4c8aeb8bb8"
+        },
+        {
+          "docid": 70,
+          "path": "C/Effects_of_climate_change_on_agriculture",
+          "target": "Effects_of_climate_change_on_agriculture",
+          "title": "Effects of climate change on agriculture",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 2406,
+          "path": "C/Effects_of_climate_change_on_biomes",
+          "target": "Effects_of_climate_change_on_biomes",
+          "title": "Effects of climate change on biomes",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3203,
+          "path": "C/Effects_of_climate_change_on_livestock",
+          "target": "Effects_of_climate_change_on_livestock",
+          "title": "Effects of climate change on livestock",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3448,
+          "path": "C/Effects_of_climate_change_on_oceans",
+          "target": "Effects_of_climate_change_on_oceans",
+          "title": "Effects of climate change on oceans",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3202,
+          "path": "C/Effects_of_climate_change_on_human_health",
+          "target": "Effects_of_climate_change_on_human_health",
+          "title": "Effects of climate change on human health",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 2936,
+          "path": "C/Effects_of_climate_change_on_mental_health",
+          "target": "Effects_of_climate_change_on_mental_health",
+          "title": "Effects of climate change on mental health",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 2665,
+          "path": "C/Effects_of_climate_change_on_plant_biodiversity",
+          "target": "Effects_of_climate_change_on_plant_biodiversity",
+          "title": "Effects of climate change on plant biodiversity",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 3204,
+          "path": "C/Effects_of_climate_change_on_small_island_countries",
+          "target": "Effects_of_climate_change_on_small_island_countries",
+          "title": "Effects of climate change on small island countries",
+          "weight": "4038c5daa06ca973"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "effects of",
+      "total": 19
+    },
+    {
+      "hits": [
+        {
+          "docid": 911,
+          "path": "C/List_of_climate_activists",
+          "target": "List_of_climate_activists",
+          "title": "List of climate activists",
+          "weight": "4037b202b325006b"
+        },
+        {
+          "docid": 1956,
+          "path": "C/List_of_climate_scientists",
+          "target": "List_of_climate_scientists",
+          "title": "List of climate scientists",
+          "weight": "4037b202b325006b"
+        },
+        {
+          "docid": 1423,
+          "path": "C/List_of_ministers_of_climate_change",
+          "target": "List_of_ministers_of_climate_change",
+          "title": "List of ministers of climate change",
+          "weight": "4037b0f1ca395c0e"
+        },
+        {
+          "docid": 2479,
+          "path": "C/List_of_climate_change_books",
+          "target": "List_of_climate_change_books",
+          "title": "List of climate change books",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2229,
+          "path": "C/List_of_climate_change_controversies",
+          "target": "List_of_climate_change_controversies",
+          "title": "List of climate change controversies",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 3020,
+          "path": "C/List_of_climate_change_initiatives",
+          "target": "List_of_climate_change_initiatives",
+          "title": "List of climate change initiatives",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 3488,
+          "path": "C/List_of_climate_engineering_topics",
+          "target": "List_of_climate_engineering_topics",
+          "title": "List of climate engineering topics",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2481,
+          "path": "C/List_of_international_environmental_agreements",
+          "target": "List_of_international_environmental_agreements",
+          "title": "List of international environmental agreements",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2231,
+          "path": "C/List_of_school_climate_strikes",
+          "target": "List_of_school_climate_strikes",
+          "title": "List of school climate strikes",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 388,
+          "path": "C/List_of_coal-fired_power_stations",
+          "target": "List_of_coal-fired_power_stations",
+          "title": "List of coal-fired power stations",
+          "weight": "4037aeee0650d613"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "list of",
+      "total": 31
+    },
+    {
+      "hits": [
+        {
+          "docid": 586,
+          "path": "C/Global_Atmosphere_Watch",
+          "target": "Global_Atmosphere_Watch",
+          "title": "Global Atmosphere Watch",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1383,
+          "path": "C/Global_warming_hiatus",
+          "target": "Global_warming_hiatus",
+          "title": "Global warming hiatus",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1384,
+          "path": "C/Global_warming_potential",
+          "target": "Global_warming_potential",
+          "title": "Global warming potential",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1923,
+          "path": "C/How_Global_Warming_Works",
+          "target": "How_Global_Warming_Works",
+          "title": "How Global Warming Works",
+          "weight": "40191173142f0402"
+        },
+        {
+          "docid": 998,
+          "path": "C/World_Wide_Views_on_Global_Warming",
+          "target": "World_Wide_Views_on_Global_Warming",
+          "title": "World Wide Views on Global Warming",
+          "weight": "40190f8b33daa974"
+        },
+        {
+          "docid": 1380,
+          "path": "C/Global_Energy_and_Water_Exchanges",
+          "target": "Global_Energy_and_Water_Exchanges",
+          "title": "Global Energy and Water Exchanges",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 2306,
+          "path": "C/The_Global_Warming_Policy_Foundation",
+          "target": "The_Global_Warming_Policy_Foundation",
+          "title": "The Global Warming Policy Foundation",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 706,
+          "path": "C/The_Great_Global_Warming_Swindle",
+          "target": "The_Great_Global_Warming_Swindle",
+          "title": "The Great Global Warming Swindle",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 2561,
+          "path": "C/The_Real_Global_Warming_Disaster",
+          "target": "The_Real_Global_Warming_Disaster",
+          "title": "The Real Global Warming Disaster",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 343,
+          "path": "C/Global_Warming_Solutions_Act_of_2006",
+          "target": "Global_Warming_Solutions_Act_of_2006",
+          "title": "Global Warming Solutions Act of 2006",
+          "weight": "40190d8afb652eaa"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "global w",
+      "total": 17
+    },
+    {
+      "hits": [
+        {
+          "docid": 186,
+          "path": "C/Solar_energy",
+          "target": "Solar_energy",
+          "title": "Solar energy",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 3076,
+          "path": "C/Solar_fuel",
+          "target": "Solar_fuel",
+          "title": "Solar fuel",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 2289,
+          "path": "C/Solar_panel",
+          "target": "Solar_panel",
+          "title": "Solar panel",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 3533,
+          "path": "C/Solar_power",
+          "target": "Solar_power",
+          "title": "Solar power",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 689,
+          "path": "C/Solar_Cookers_International",
+          "target": "Solar_Cookers_International",
+          "title": "Solar Cookers International",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 2541,
+          "path": "C/Solar_Impulse_Foundation",
+          "target": "Solar_Impulse_Foundation",
+          "title": "Solar Impulse Foundation",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 438,
+          "path": "C/Solar_air_conditioning",
+          "target": "Solar_air_conditioning",
+          "title": "Solar air conditioning",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 3354,
+          "path": "C/Solar_energy_conversion",
+          "target": "Solar_energy_conversion",
+          "title": "Solar energy conversion",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 187,
+          "path": "C/Solar_radiation_modification",
+          "target": "Solar_radiation_modification",
+          "title": "Solar radiation modification",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 2805,
+          "path": "C/Solar_thermal_collector",
+          "target": "Solar_thermal_collector",
+          "title": "Solar thermal collector",
+          "weight": "403260903094896a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "solar",
+      "total": 35
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "Climate",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 1050,
+          "path": "C/Climate_change_and_children",
+          "target": "Climate_change_and_children",
+          "title": "Climate change and children",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 3423,
+          "path": "C/Climate_change_in_China",
+          "target": "Climate_change_in_China",
+          "title": "Climate change in China",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 1013,
+          "path": "C/Abrupt_climate_change",
+          "target": "Abrupt_climate_change",
+          "title": "Abrupt climate change",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1299,
+          "path": "C/Chicago_Climate_Exchange",
+          "target": "Chicago_Climate_Exchange",
+          "title": "Chicago Climate Exchange",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "400b1578f56be56a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "CLIMATE CH",
+      "total": 364
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climàte",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3368,
+          "path": "C/The_Deniers",
+          "target": "The_Deniers",
+          "title": "The Deniers",
+          "weight": "40251d3abb955c88"
+        },
+        {
+          "docid": 2560,
+          "path": "C/The_Holocene",
+          "target": "The_Holocene",
+          "title": "The Holocene",
+          "weight": "40251d3abb955c88"
+        },
+        {
+          "docid": 452,
+          "path": "C/The_Ministry_for_the_Future",
+          "target": "The_Ministry_for_the_Future",
+          "title": "The Ministry for the Future",
+          "weight": "40251ce2cc142df4"
+        },
+        {
+          "docid": 2044,
+          "path": "C/The_Parrot_and_the_Igloo",
+          "target": "The_Parrot_and_the_Igloo",
+          "title": "The Parrot and the Igloo",
+          "weight": "40251ce2cc142df4"
+        },
+        {
+          "docid": 1504,
+          "path": "C/The_1975_(song)",
+          "target": "The_1975_(song)",
+          "title": "The 1975 (song)",
+          "weight": "40251c8ae2b7fed9"
+        },
+        {
+          "docid": 2556,
+          "path": "C/The_2030_°Challenge",
+          "target": "The_2030_°Challenge",
+          "title": "The 2030 °Challenge",
+          "weight": "40251c8ae2b7fed9"
+        },
+        {
+          "docid": 2814,
+          "path": "C/The_Adaptation_Fund",
+          "target": "The_Adaptation_Fund",
+          "title": "The Adaptation Fund",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 2815,
+          "path": "C/The_B_Team",
+          "target": "The_B_Team",
+          "title": "The B Team",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 3544,
+          "path": "C/The_Blue_Economy",
+          "target": "The_Blue_Economy",
+          "title": "The Blue Economy",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 2303,
+          "path": "C/The_Carbon_Principles",
+          "target": "The_Carbon_Principles",
+          "title": "The Carbon Principles",
+          "weight": "40251bdb154b4e01"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "the",
+      "total": 250
+    },
+    {
+      "hits": [
+        {
+          "docid": 3227,
+          "path": "C/Floods_of_2021",
+          "target": "Floods_of_2021",
+          "title": "Floods of 2021",
+          "weight": "401c8d673495ad5f"
+        },
+        {
+          "docid": 1423,
+          "path": "C/List_of_ministers_of_climate_change",
+          "target": "List_of_ministers_of_climate_change",
+          "title": "List of ministers of climate change",
+          "weight": "401c8cf050bc0711"
+        },
+        {
+          "docid": 498,
+          "path": "C/Atmosphere_of_Earth",
+          "target": "Atmosphere_of_Earth",
+          "title": "Atmosphere of Earth",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 1321,
+          "path": "C/Climate_of_Antarctica",
+          "target": "Climate_of_Antarctica",
+          "title": "Climate of Antarctica",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 2645,
+          "path": "C/Climate_of_Asia",
+          "target": "Climate_of_Asia",
+          "title": "Climate of Asia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 3185,
+          "path": "C/Climate_of_China",
+          "target": "Climate_of_China",
+          "title": "Climate of China",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 799,
+          "path": "C/Climate_of_Colombia",
+          "target": "Climate_of_Colombia",
+          "title": "Climate of Colombia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 288,
+          "path": "C/Climate_of_Ecuador",
+          "target": "Climate_of_Ecuador",
+          "title": "Climate of Ecuador",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 540,
+          "path": "C/Climate_of_Estonia",
+          "target": "Climate_of_Estonia",
+          "title": "Climate of Estonia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 1853,
+          "path": "C/Climate_of_Ethiopia",
+          "target": "Climate_of_Ethiopia",
+          "title": "Climate of Ethiopia",
+          "weight": "401c8c7970c06a36"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "of",
+      "total": 308
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "   ",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 1000,
+      "query": "climate",
+      "total": 677
+    }
+  ],
+  "nons": [
+    {
+      "hits": [
+        {
+          "docid": 2337,
+          "path": "C/A_Big_Fix",
+          "target": "A_Big_Fix",
+          "title": "A Big Fix",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 2077,
+          "path": "C/A_Children's_Bible",
+          "target": "A_Children's_Bible",
+          "title": "A Children's Bible",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 1794,
+          "path": "C/A_Perfect_Planet",
+          "target": "A_Perfect_Planet",
+          "title": "A Perfect Planet",
+          "weight": "402e41a9bb2f734a"
+        },
+        {
+          "docid": 1793,
+          "path": "C/A_Green_New_Deal",
+          "target": "A_Green_New_Deal",
+          "title": "A Green New Deal",
+          "weight": "402e3fb1f288242e"
+        },
+        {
+          "docid": 2338,
+          "path": "C/A_Planet_to_Win",
+          "target": "A_Planet_to_Win",
+          "title": "A Planet to Win",
+          "weight": "402e3fb1f288242e"
+        },
+        {
+          "docid": 2598,
+          "path": "C/A_Life_on_Our_Planet",
+          "target": "A_Life_on_Our_Planet",
+          "title": "A Life on Our Planet",
+          "weight": "402e3dba6b650264"
+        },
+        {
+          "docid": 1082,
+          "path": "C/David_A._Hodell",
+          "target": "David_A._Hodell",
+          "title": "David A. Hodell",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 1132,
+          "path": "C/Gwyn_A._Beattie",
+          "target": "Gwyn_A._Beattie",
+          "title": "Gwyn A. Beattie",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 3269,
+          "path": "C/John_A._Church",
+          "target": "John_A._Church",
+          "title": "John A. Church",
+          "weight": "40251c21b65347e3"
+        },
+        {
+          "docid": 1426,
+          "path": "C/Margaret_A._Davidson",
+          "target": "Margaret_A._Davidson",
+          "title": "Margaret A. Davidson",
+          "weight": "40251c21b65347e3"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "a",
+      "total": 691
+    },
+    {
+      "hits": [
+        {
+          "docid": 1288,
+          "path": "C/C._Vernon_Cole",
+          "target": "C._Vernon_Cole",
+          "title": "C. Vernon Cole",
+          "weight": "40307dcf32b2e6f0"
+        },
+        {
+          "docid": 1573,
+          "path": "C/Christopher_C._Horner",
+          "target": "Christopher_C._Horner",
+          "title": "Christopher C. Horner",
+          "weight": "40265b0c640b9532"
+        },
+        {
+          "docid": 3128,
+          "path": "C/Amy_C._Clement",
+          "target": "Amy_C._Clement",
+          "title": "Amy C. Clement",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 2098,
+          "path": "C/Brian_C._O'Neill",
+          "target": "Brian_C._O'Neill",
+          "title": "Brian C. O'Neill",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3155,
+          "path": "C/Caroline_C._Ummenhofer",
+          "target": "Caroline_C._Ummenhofer",
+          "title": "Caroline C. Ummenhofer",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 1638,
+          "path": "C/Gerard_C._Bond",
+          "target": "Gerard_C._Bond",
+          "title": "Gerard C. Bond",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 1396,
+          "path": "C/Howard_C._Kauffmann",
+          "target": "Howard_C._Kauffmann",
+          "title": "Howard C. Kauffmann",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 144,
+          "path": "C/Mark_C._Urban",
+          "target": "Mark_C._Urban",
+          "title": "Mark C. Urban",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3298,
+          "path": "C/Michael_C._Burgess",
+          "target": "Michael_C._Burgess",
+          "title": "Michael C. Burgess",
+          "weight": "40265aec50deae57"
+        },
+        {
+          "docid": 3496,
+          "path": "C/Milan_Area_C",
+          "target": "Milan_Area_C",
+          "title": "Milan Area C",
+          "weight": "40265aec50deae57"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "c",
+      "total": 1187
+    },
+    {
+      "hits": [
+        {
+          "docid": 2877,
+          "path": "C/Candis_Callison",
+          "target": "Candis_Callison",
+          "title": "Candis Callison",
+          "weight": "400509857843f284"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "400509857843f284"
+        },
+        {
+          "docid": 356,
+          "path": "C/HiPACT_(carbon_capture)",
+          "target": "HiPACT_(carbon_capture)",
+          "title": "HiPACT (carbon capture)",
+          "weight": "400508d6354862ba"
+        },
+        {
+          "docid": 766,
+          "path": "C/Carbon_capture_and_storage",
+          "target": "Carbon_capture_and_storage",
+          "title": "Carbon capture and storage",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 2611,
+          "path": "C/Carbon_capture_and_utilization",
+          "target": "Carbon_capture_and_utilization",
+          "title": "Carbon capture and utilization",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 255,
+          "path": "C/Carbon_pricing_in_Canada",
+          "target": "Carbon_pricing_in_Canada",
+          "title": "Carbon pricing in Canada",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 1435,
+          "path": "C/Microbial_electrolysis_carbon_capture",
+          "target": "Microbial_electrolysis_carbon_capture",
+          "title": "Microbial electrolysis carbon capture",
+          "weight": "40050826fdb4acfb"
+        },
+        {
+          "docid": 1014,
+          "path": "C/Adaptive_capacity",
+          "target": "Adaptive_capacity",
+          "title": "Adaptive capacity",
+          "weight": "400507cf66316ad1"
+        },
+        {
+          "docid": 1536,
+          "path": "C/Alizé_Carrère",
+          "target": "Alizé_Carrère",
+          "title": "Alizé Carrère",
+          "weight": "400507cf66316ad1"
+        },
+        {
+          "docid": 2083,
+          "path": "C/Anny_Cazenave",
+          "target": "Anny_Cazenave",
+          "title": "Anny Cazenave",
+          "weight": "400507cf66316ad1"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ca",
+      "total": 229
+    },
+    {
+      "hits": [
+        {
+          "docid": 515,
+          "path": "C/Carbon_Brief",
+          "target": "Carbon_Brief",
+          "title": "Carbon Brief",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 2878,
+          "path": "C/Carbon_Clear",
+          "target": "Carbon_Clear",
+          "title": "Carbon Clear",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 1291,
+          "path": "C/Carbon_Engineering",
+          "target": "Carbon_Engineering",
+          "title": "Carbon Engineering",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3148,
+          "path": "C/Carbon_Lighthouse",
+          "target": "Carbon_Lighthouse",
+          "title": "Carbon Lighthouse",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3150,
+          "path": "C/Carbon_Tracker",
+          "target": "Carbon_Tracker",
+          "title": "Carbon Tracker",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 2610,
+          "path": "C/Carbon_Trust",
+          "target": "Carbon_Trust",
+          "title": "Carbon Trust",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 253,
+          "path": "C/Carbon_accounting",
+          "target": "Carbon_accounting",
+          "title": "Carbon accounting",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 516,
+          "path": "C/Carbon_bubble",
+          "target": "Carbon_bubble",
+          "title": "Carbon bubble",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3151,
+          "path": "C/Carbon_budget",
+          "target": "Carbon_budget",
+          "title": "Carbon budget",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "402af2f70553e676"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "carbon",
+      "total": 121
+    },
+    {
+      "hits": [
+        {
+          "docid": 2610,
+          "path": "C/Carbon_Trust",
+          "target": "Carbon_Trust",
+          "title": "Carbon Trust",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 253,
+          "path": "C/Carbon_accounting",
+          "target": "Carbon_accounting",
+          "title": "Carbon accounting",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 516,
+          "path": "C/Carbon_bubble",
+          "target": "Carbon_bubble",
+          "title": "Carbon bubble",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 3151,
+          "path": "C/Carbon_budget",
+          "target": "Carbon_budget",
+          "title": "Carbon budget",
+          "weight": "402af2f70553e676"
+        },
+        {
+          "docid": 517,
+          "path": "C/Carbon_capture",
+          "target": "Carbon_capture",
+          "title": "Carbon capture",
+          "weight": "402af2f70553e676"
+        }
+      ],
+      "limit": 5,
+      "offset": 5,
+      "query": "carbon",
+      "total": 121
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 1050,
+          "path": "C/Climate_change_and_children",
+          "target": "Climate_change_and_children",
+          "title": "Climate change and children",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 3423,
+          "path": "C/Climate_change_in_China",
+          "target": "Climate_change_in_China",
+          "title": "Climate change in China",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 1013,
+          "path": "C/Abrupt_climate_change",
+          "target": "Abrupt_climate_change",
+          "title": "Abrupt climate change",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1299,
+          "path": "C/Chicago_Climate_Exchange",
+          "target": "Chicago_Climate_Exchange",
+          "title": "Chicago Climate Exchange",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "400b1578f56be56a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate ch",
+      "total": 364
+    },
+    {
+      "hits": [
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "402a0ad1437db39c"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 776,
+          "path": "C/Climate_Change_Commission",
+          "target": "Climate_Change_Commission",
+          "title": "Climate Change Commission",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 263,
+          "path": "C/Climate_Change_Committee",
+          "target": "Climate_Change_Committee",
+          "title": "Climate Change Committee",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 1576,
+          "path": "C/Climate_Change_Denial",
+          "target": "Climate_Change_Denial",
+          "title": "Climate Change Denial",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 525,
+          "path": "C/Climate_Change_TV",
+          "target": "Climate_Change_TV",
+          "title": "Climate Change TV",
+          "weight": "402a091f89e0079c"
+        },
+        {
+          "docid": 2892,
+          "path": "C/Climate_change_acronyms",
+          "target": "Climate_change_acronyms",
+          "title": "Climate change acronyms",
+          "weight": "402a091f89e0079c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change",
+      "total": 355
+    },
+    {
+      "hits": [
+        {
+          "docid": 1843,
+          "path": "C/Climate_change_in_India",
+          "target": "Climate_change_in_India",
+          "title": "Climate change in India",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 1844,
+          "path": "C/Climate_change_in_Indiana",
+          "target": "Climate_change_in_Indiana",
+          "title": "Climate change in Indiana",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 1845,
+          "path": "C/Climate_change_in_Indonesia",
+          "target": "Climate_change_in_Indonesia",
+          "title": "Climate change in Indonesia",
+          "weight": "4033668240c2c166"
+        },
+        {
+          "docid": 41,
+          "path": "C/Climate_change_in_Afghanistan",
+          "target": "Climate_change_in_Afghanistan",
+          "title": "Climate change in Afghanistan",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 2124,
+          "path": "C/Climate_change_in_Africa",
+          "target": "Climate_change_in_Africa",
+          "title": "Climate change in Africa",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3422,
+          "path": "C/Climate_change_in_Alabama",
+          "target": "Climate_change_in_Alabama",
+          "title": "Climate change in Alabama",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3172,
+          "path": "C/Climate_change_in_Alaska",
+          "target": "Climate_change_in_Alaska",
+          "title": "Climate change in Alaska",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 3173,
+          "path": "C/Climate_change_in_Algeria",
+          "target": "Climate_change_in_Algeria",
+          "title": "Climate change in Algeria",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 276,
+          "path": "C/Climate_change_in_Antarctica",
+          "target": "Climate_change_in_Antarctica",
+          "title": "Climate change in Antarctica",
+          "weight": "4033664305d01080"
+        },
+        {
+          "docid": 528,
+          "path": "C/Climate_change_in_Argentina",
+          "target": "Climate_change_in_Argentina",
+          "title": "Climate change in Argentina",
+          "weight": "4033664305d01080"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in",
+      "total": 177
+    },
+    {
+      "hits": [
+        {
+          "docid": 41,
+          "path": "C/Climate_change_in_Afghanistan",
+          "target": "Climate_change_in_Afghanistan",
+          "title": "Climate change in Afghanistan",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 2124,
+          "path": "C/Climate_change_in_Africa",
+          "target": "Climate_change_in_Africa",
+          "title": "Climate change in Africa",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3422,
+          "path": "C/Climate_change_in_Alabama",
+          "target": "Climate_change_in_Alabama",
+          "title": "Climate change in Alabama",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3172,
+          "path": "C/Climate_change_in_Alaska",
+          "target": "Climate_change_in_Alaska",
+          "title": "Climate change in Alaska",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 3173,
+          "path": "C/Climate_change_in_Algeria",
+          "target": "Climate_change_in_Algeria",
+          "title": "Climate change in Algeria",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 276,
+          "path": "C/Climate_change_in_Antarctica",
+          "target": "Climate_change_in_Antarctica",
+          "title": "Climate change in Antarctica",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 528,
+          "path": "C/Climate_change_in_Argentina",
+          "target": "Climate_change_in_Argentina",
+          "title": "Climate change in Argentina",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 42,
+          "path": "C/Climate_change_in_Arizona",
+          "target": "Climate_change_in_Arizona",
+          "title": "Climate change in Arizona",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 43,
+          "path": "C/Climate_change_in_Arkansas",
+          "target": "Climate_change_in_Arkansas",
+          "title": "Climate change in Arkansas",
+          "weight": "4031b66fa068acac"
+        },
+        {
+          "docid": 1311,
+          "path": "C/Climate_change_in_Asia",
+          "target": "Climate_change_in_Asia",
+          "title": "Climate change in Asia",
+          "weight": "4031b66fa068acac"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in ",
+      "total": 156
+    },
+    {
+      "hits": [
+        {
+          "docid": 1485,
+          "path": "C/Sea_level_rise",
+          "target": "Sea_level_rise",
+          "title": "Sea level rise",
+          "weight": "401fe042103b16be"
+        },
+        {
+          "docid": 2024,
+          "path": "C/Sea_level_rise_in_New_Zealand",
+          "target": "Sea_level_rise_in_New_Zealand",
+          "title": "Sea level rise in New Zealand",
+          "weight": "401fda0a9fb961a6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "sea l",
+      "total": 2
+    },
+    {
+      "hits": [
+        {
+          "docid": 858,
+          "path": "C/Glacier_Loss_Day",
+          "target": "Glacier_Loss_Day",
+          "title": "Glacier Loss Day",
+          "weight": "40399077c592cccf"
+        },
+        {
+          "docid": 2715,
+          "path": "C/Horstman_Glacier",
+          "target": "Horstman_Glacier",
+          "title": "Horstman Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 2292,
+          "path": "C/Spalte_Glacier",
+          "target": "Spalte_Glacier",
+          "title": "Spalte Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 1231,
+          "path": "C/Thwaites_Glacier",
+          "target": "Thwaites_Glacier",
+          "title": "Thwaites Glacier",
+          "weight": "40331828929e8e00"
+        },
+        {
+          "docid": 2325,
+          "path": "C/World_Glacier_Monitoring_Service",
+          "target": "World_Glacier_Monitoring_Service",
+          "title": "World Glacier Monitoring Service",
+          "weight": "403315acb6b1ff7a"
+        },
+        {
+          "docid": 682,
+          "path": "C/Retreat_of_glaciers_since_1850",
+          "target": "Retreat_of_glaciers_since_1850",
+          "title": "Retreat of glaciers since 1850",
+          "weight": "4029384dd79f9144"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "glacier",
+      "total": 6
+    },
+    {
+      "hits": [
+        {
+          "docid": 1400,
+          "path": "C/Ice_Memory",
+          "target": "Ice_Memory",
+          "title": "Ice Memory",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 1137,
+          "path": "C/Ice_age",
+          "target": "Ice_age",
+          "title": "Ice age",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 2994,
+          "path": "C/Ice_sheet",
+          "target": "Ice_sheet",
+          "title": "Ice sheet",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 879,
+          "path": "C/Ice_shelf",
+          "target": "Ice_shelf",
+          "title": "Ice shelf",
+          "weight": "40335eb559069fc6"
+        },
+        {
+          "docid": 1399,
+          "path": "C/Ice-sheet_model",
+          "target": "Ice-sheet_model",
+          "title": "Ice-sheet model",
+          "weight": "40335d72bf652a24"
+        },
+        {
+          "docid": 881,
+          "path": "C/Ice–albedo_feedback",
+          "target": "Ice–albedo_feedback",
+          "title": "Ice–albedo feedback",
+          "weight": "40335d72bf652a24"
+        },
+        {
+          "docid": 1138,
+          "path": "C/Ice_shelf_basal_channels",
+          "target": "Ice_shelf_basal_channels",
+          "title": "Ice shelf basal channels",
+          "weight": "40335c304fba91c1"
+        },
+        {
+          "docid": 2993,
+          "path": "C/Ice_on_Fire_(2019_film)",
+          "target": "Ice_on_Fire_(2019_film)",
+          "title": "Ice on Fire (2019 film)",
+          "weight": "40335b8f279f498f"
+        },
+        {
+          "docid": 1040,
+          "path": "C/Chasing_Ice",
+          "target": "Chasing_Ice",
+          "title": "Chasing Ice",
+          "weight": "402d04f9550e9e94"
+        },
+        {
+          "docid": 2086,
+          "path": "C/Arctic_ice_pack",
+          "target": "Arctic_ice_pack",
+          "title": "Arctic ice pack",
+          "weight": "402d031605faaa04"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ice",
+      "total": 29
+    },
+    {
+      "hits": [
+        {
+          "docid": 2707,
+          "path": "C/Green_Gicumbi",
+          "target": "Green_Gicumbi",
+          "title": "Green Gicumbi",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1907,
+          "path": "C/Green_Revolution",
+          "target": "Green_Revolution",
+          "title": "Green Revolution",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 106,
+          "path": "C/Green_bank",
+          "target": "Green_bank",
+          "title": "Green bank",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 592,
+          "path": "C/Green_bond",
+          "target": "Green_bond",
+          "title": "Green bond",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 3246,
+          "path": "C/Green_computing",
+          "target": "Green_computing",
+          "title": "Green computing",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1654,
+          "path": "C/Green_conventions",
+          "target": "Green_conventions",
+          "title": "Green conventions",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 2708,
+          "path": "C/Green_development",
+          "target": "Green_development",
+          "title": "Green development",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 1655,
+          "path": "C/Green_economy",
+          "target": "Green_economy",
+          "title": "Green economy",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 868,
+          "path": "C/Green_growth",
+          "target": "Green_growth",
+          "title": "Green growth",
+          "weight": "402fe7f8ab484fe6"
+        },
+        {
+          "docid": 349,
+          "path": "C/Green_hydrogen",
+          "target": "Green_hydrogen",
+          "title": "Green hydrogen",
+          "weight": "402fe7f8ab484fe6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "green",
+      "total": 105
+    },
+    {
+      "hits": [
+        {
+          "docid": 2039,
+          "path": "C/Temperature_gradient",
+          "target": "Temperature_gradient",
+          "title": "Temperature gradient",
+          "weight": "4035bf9dab7e8f57"
+        },
+        {
+          "docid": 704,
+          "path": "C/Temperature_record_of_the_last_2,000_years",
+          "target": "Temperature_record_of_the_last_2,000_years",
+          "title": "Temperature record of the last 2,000 years",
+          "weight": "4035b94127ca4c39"
+        },
+        {
+          "docid": 2259,
+          "path": "C/Ocean_temperature",
+          "target": "Ocean_temperature",
+          "title": "Ocean temperature",
+          "weight": "40304fb2cf0d1e42"
+        },
+        {
+          "docid": 1128,
+          "path": "C/Global_surface_temperature",
+          "target": "Global_surface_temperature",
+          "title": "Global surface temperature",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 3242,
+          "path": "C/Global_temperature_record",
+          "target": "Global_temperature_record",
+          "title": "Global temperature record",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 1675,
+          "path": "C/Instrumental_temperature_record",
+          "target": "Instrumental_temperature_record",
+          "title": "Instrumental temperature record",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 2798,
+          "path": "C/Satellite_temperature_measurement",
+          "target": "Satellite_temperature_measurement",
+          "title": "Satellite temperature measurement",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 685,
+          "path": "C/Sea_surface_temperature",
+          "target": "Sea_surface_temperature",
+          "title": "Sea surface temperature",
+          "weight": "40304ea32630619b"
+        },
+        {
+          "docid": 92,
+          "path": "C/Fixed_anvil_temperature_hypothesis",
+          "target": "Fixed_anvil_temperature_hypothesis",
+          "title": "Fixed anvil temperature hypothesis",
+          "weight": "40304d93a0aa2548"
+        },
+        {
+          "docid": 463,
+          "path": "C/UAH_satellite_temperature_dataset",
+          "target": "UAH_satellite_temperature_dataset",
+          "title": "UAH satellite temperature dataset",
+          "weight": "40304d93a0aa2548"
+        },
+        {
+          "docid": 874,
+          "path": "C/Highest_temperature_recorded_on_Earth",
+          "target": "Highest_temperature_recorded_on_Earth",
+          "title": "Highest temperature recorded on Earth",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 357,
+          "path": "C/Hockey_stick_graph_(global_temperature)",
+          "target": "Hockey_stick_graph_(global_temperature)",
+          "title": "Hockey stick graph (global temperature)",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 1167,
+          "path": "C/Microwave_Sounding_Unit_temperature_measurements",
+          "target": "Microwave_Sounding_Unit_temperature_measurements",
+          "title": "Microwave Sounding Unit temperature measurements",
+          "weight": "40304c843e738490"
+        },
+        {
+          "docid": 1238,
+          "path": "C/U.S._state_and_territory_temperature_extremes",
+          "target": "U.S._state_and_territory_temperature_extremes",
+          "title": "U.S. state and territory temperature extremes",
+          "weight": "40304a65e3d98bfd"
+        },
+        {
+          "docid": 631,
+          "path": "C/List_of_large-scale_temperature_reconstructions_of_the_last_2,000_years",
+          "target": "List_of_large-scale_temperature_reconstructions_of_the_last_2,000_years",
+          "title": "List of large-scale temperature reconstructions of the last 2,000 years",
+          "weight": "403046b21842aad7"
+        }
+      ],
+      "limit": 20,
+      "offset": 0,
+      "query": "temperature",
+      "total": 15
+    },
+    {
+      "hits": [
+        {
+          "docid": 1528,
+          "path": "C/1997–98_El_Niño_event",
+          "target": "1997–98_El_Niño_event",
+          "title": "1997–98 El Niño event",
+          "weight": "4026d5ecbb295144"
+        },
+        {
+          "docid": 2591,
+          "path": "C/2014–2016_El_Niño_event",
+          "target": "2014–2016_El_Niño_event",
+          "title": "2014–2016 El Niño event",
+          "weight": "4026d5ecbb295144"
+        },
+        {
+          "docid": 2407,
+          "path": "C/El_Niño–Southern_Oscillation",
+          "target": "El_Niño–Southern_Oscillation",
+          "title": "El Niño–Southern Oscillation",
+          "weight": "4026d5ecbb295144"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "el ni",
+      "total": 3
+    },
+    {
+      "hits": [
+        {
+          "docid": 1722,
+          "path": "C/Paris_Agreement",
+          "target": "Paris_Agreement",
+          "title": "Paris Agreement",
+          "weight": "4039e7d6840fae08"
+        },
+        {
+          "docid": 413,
+          "path": "C/Pathway_to_Paris",
+          "target": "Pathway_to_Paris",
+          "title": "Pathway to Paris",
+          "weight": "40336c99db6ace0c"
+        },
+        {
+          "docid": 3489,
+          "path": "C/List_of_parties_to_the_Paris_Agreement",
+          "target": "List_of_parties_to_the_Paris_Agreement",
+          "title": "List of parties to the Paris Agreement",
+          "weight": "4033678d27c920b4"
+        },
+        {
+          "docid": 2825,
+          "path": "C/United_States_withdrawal_from_the_Paris_Agreement",
+          "target": "United_States_withdrawal_from_the_Paris_Agreement",
+          "title": "United States withdrawal from the Paris Agreement",
+          "weight": "4033678d27c920b4"
+        },
+        {
+          "docid": 303,
+          "path": "C/Cooperative_Mechanisms_under_Article_6_of_the_Paris_Agreement",
+          "target": "Cooperative_Mechanisms_under_Article_6_of_the_Paris_Agreement",
+          "title": "Cooperative Mechanisms under Article 6 of the Paris Agreement",
+          "weight": "403365a911a324de"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "paris",
+      "total": 5
+    },
+    {
+      "hits": [
+        {
+          "docid": 2145,
+          "path": "C/Coral_bleaching",
+          "target": "Coral_bleaching",
+          "title": "Coral bleaching",
+          "weight": "4039e7d6840fae08"
+        },
+        {
+          "docid": 2654,
+          "path": "C/Coral_Triangle_Initiative",
+          "target": "Coral_Triangle_Initiative",
+          "title": "Coral Triangle Initiative",
+          "weight": "4039e627110456bb"
+        },
+        {
+          "docid": 2916,
+          "path": "C/Coral_in_non-tropical_regions",
+          "target": "Coral_in_non-tropical_regions",
+          "title": "Coral in non-tropical regions",
+          "weight": "4039e2c8d341a096"
+        },
+        {
+          "docid": 1402,
+          "path": "C/International_Coral_Reef_Initiative",
+          "target": "International_Coral_Reef_Initiative",
+          "title": "International Coral Reef Initiative",
+          "weight": "40336b566f735a28"
+        },
+        {
+          "docid": 2163,
+          "path": "C/Environmental_issues_with_coral_reefs",
+          "target": "Environmental_issues_with_coral_reefs",
+          "title": "Environmental issues with coral reefs",
+          "weight": "40336a132d8b638e"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "coral",
+      "total": 5
+    },
+    {
+      "hits": [
+        {
+          "docid": 3201,
+          "path": "C/Effects_of_cars",
+          "target": "Effects_of_cars",
+          "title": "Effects of cars",
+          "weight": "4038cde98bb7c41c"
+        },
+        {
+          "docid": 565,
+          "path": "C/Effects_of_climate_change",
+          "target": "Effects_of_climate_change",
+          "title": "Effects of climate change",
+          "weight": "4038cc4c8aeb8bb8"
+        },
+        {
+          "docid": 70,
+          "path": "C/Effects_of_climate_change_on_agriculture",
+          "target": "Effects_of_climate_change_on_agriculture",
+          "title": "Effects of climate change on agriculture",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 2406,
+          "path": "C/Effects_of_climate_change_on_biomes",
+          "target": "Effects_of_climate_change_on_biomes",
+          "title": "Effects of climate change on biomes",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3203,
+          "path": "C/Effects_of_climate_change_on_livestock",
+          "target": "Effects_of_climate_change_on_livestock",
+          "title": "Effects of climate change on livestock",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3448,
+          "path": "C/Effects_of_climate_change_on_oceans",
+          "target": "Effects_of_climate_change_on_oceans",
+          "title": "Effects of climate change on oceans",
+          "weight": "4038c9132a6a3cec"
+        },
+        {
+          "docid": 3202,
+          "path": "C/Effects_of_climate_change_on_human_health",
+          "target": "Effects_of_climate_change_on_human_health",
+          "title": "Effects of climate change on human health",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 2936,
+          "path": "C/Effects_of_climate_change_on_mental_health",
+          "target": "Effects_of_climate_change_on_mental_health",
+          "title": "Effects of climate change on mental health",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 2665,
+          "path": "C/Effects_of_climate_change_on_plant_biodiversity",
+          "target": "Effects_of_climate_change_on_plant_biodiversity",
+          "title": "Effects of climate change on plant biodiversity",
+          "weight": "4038c776caa0362a"
+        },
+        {
+          "docid": 3204,
+          "path": "C/Effects_of_climate_change_on_small_island_countries",
+          "target": "Effects_of_climate_change_on_small_island_countries",
+          "title": "Effects of climate change on small island countries",
+          "weight": "4038c5daa06ca973"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "effects of",
+      "total": 19
+    },
+    {
+      "hits": [
+        {
+          "docid": 911,
+          "path": "C/List_of_climate_activists",
+          "target": "List_of_climate_activists",
+          "title": "List of climate activists",
+          "weight": "4037b202b325006b"
+        },
+        {
+          "docid": 1956,
+          "path": "C/List_of_climate_scientists",
+          "target": "List_of_climate_scientists",
+          "title": "List of climate scientists",
+          "weight": "4037b202b325006b"
+        },
+        {
+          "docid": 1423,
+          "path": "C/List_of_ministers_of_climate_change",
+          "target": "List_of_ministers_of_climate_change",
+          "title": "List of ministers of climate change",
+          "weight": "4037b0f1ca395c0e"
+        },
+        {
+          "docid": 2479,
+          "path": "C/List_of_climate_change_books",
+          "target": "List_of_climate_change_books",
+          "title": "List of climate change books",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2229,
+          "path": "C/List_of_climate_change_controversies",
+          "target": "List_of_climate_change_controversies",
+          "title": "List of climate change controversies",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 3020,
+          "path": "C/List_of_climate_change_initiatives",
+          "target": "List_of_climate_change_initiatives",
+          "title": "List of climate change initiatives",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 3488,
+          "path": "C/List_of_climate_engineering_topics",
+          "target": "List_of_climate_engineering_topics",
+          "title": "List of climate engineering topics",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2481,
+          "path": "C/List_of_international_environmental_agreements",
+          "target": "List_of_international_environmental_agreements",
+          "title": "List of international environmental agreements",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 2231,
+          "path": "C/List_of_school_climate_strikes",
+          "target": "List_of_school_climate_strikes",
+          "title": "List of school climate strikes",
+          "weight": "4037b0784316b1f1"
+        },
+        {
+          "docid": 388,
+          "path": "C/List_of_coal-fired_power_stations",
+          "target": "List_of_coal-fired_power_stations",
+          "title": "List of coal-fired power stations",
+          "weight": "4037aeee0650d613"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "list of",
+      "total": 31
+    },
+    {
+      "hits": [
+        {
+          "docid": 586,
+          "path": "C/Global_Atmosphere_Watch",
+          "target": "Global_Atmosphere_Watch",
+          "title": "Global Atmosphere Watch",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1383,
+          "path": "C/Global_warming_hiatus",
+          "target": "Global_warming_hiatus",
+          "title": "Global warming hiatus",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1384,
+          "path": "C/Global_warming_potential",
+          "target": "Global_warming_potential",
+          "title": "Global warming potential",
+          "weight": "4019119e19ed9811"
+        },
+        {
+          "docid": 1923,
+          "path": "C/How_Global_Warming_Works",
+          "target": "How_Global_Warming_Works",
+          "title": "How Global Warming Works",
+          "weight": "40191173142f0402"
+        },
+        {
+          "docid": 998,
+          "path": "C/World_Wide_Views_on_Global_Warming",
+          "target": "World_Wide_Views_on_Global_Warming",
+          "title": "World Wide Views on Global Warming",
+          "weight": "40190f8b33daa974"
+        },
+        {
+          "docid": 1380,
+          "path": "C/Global_Energy_and_Water_Exchanges",
+          "target": "Global_Energy_and_Water_Exchanges",
+          "title": "Global Energy and Water Exchanges",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 2306,
+          "path": "C/The_Global_Warming_Policy_Foundation",
+          "target": "The_Global_Warming_Policy_Foundation",
+          "title": "The Global Warming Policy Foundation",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 706,
+          "path": "C/The_Great_Global_Warming_Swindle",
+          "target": "The_Great_Global_Warming_Swindle",
+          "title": "The Great Global Warming Swindle",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 2561,
+          "path": "C/The_Real_Global_Warming_Disaster",
+          "target": "The_Real_Global_Warming_Disaster",
+          "title": "The Real Global Warming Disaster",
+          "weight": "40190e5b7ff87945"
+        },
+        {
+          "docid": 343,
+          "path": "C/Global_Warming_Solutions_Act_of_2006",
+          "target": "Global_Warming_Solutions_Act_of_2006",
+          "title": "Global Warming Solutions Act of 2006",
+          "weight": "40190d8afb652eaa"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "global w",
+      "total": 17
+    },
+    {
+      "hits": [
+        {
+          "docid": 186,
+          "path": "C/Solar_energy",
+          "target": "Solar_energy",
+          "title": "Solar energy",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 3076,
+          "path": "C/Solar_fuel",
+          "target": "Solar_fuel",
+          "title": "Solar fuel",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 2289,
+          "path": "C/Solar_panel",
+          "target": "Solar_panel",
+          "title": "Solar panel",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 3533,
+          "path": "C/Solar_power",
+          "target": "Solar_power",
+          "title": "Solar power",
+          "weight": "403261c2556ce1e8"
+        },
+        {
+          "docid": 689,
+          "path": "C/Solar_Cookers_International",
+          "target": "Solar_Cookers_International",
+          "title": "Solar Cookers International",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 2541,
+          "path": "C/Solar_Impulse_Foundation",
+          "target": "Solar_Impulse_Foundation",
+          "title": "Solar Impulse Foundation",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 438,
+          "path": "C/Solar_air_conditioning",
+          "target": "Solar_air_conditioning",
+          "title": "Solar air conditioning",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 3354,
+          "path": "C/Solar_energy_conversion",
+          "target": "Solar_energy_conversion",
+          "title": "Solar energy conversion",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 187,
+          "path": "C/Solar_radiation_modification",
+          "target": "Solar_radiation_modification",
+          "title": "Solar radiation modification",
+          "weight": "403260903094896a"
+        },
+        {
+          "docid": 2805,
+          "path": "C/Solar_thermal_collector",
+          "target": "Solar_thermal_collector",
+          "title": "Solar thermal collector",
+          "weight": "403260903094896a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "solar",
+      "total": 35
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "Climate",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 38,
+          "path": "C/Climate_change",
+          "target": "Climate_change",
+          "title": "Climate change",
+          "weight": "400b173c2570f810"
+        },
+        {
+          "docid": 1050,
+          "path": "C/Climate_change_and_children",
+          "target": "Climate_change_and_children",
+          "title": "Climate change and children",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 3423,
+          "path": "C/Climate_change_in_China",
+          "target": "Climate_change_in_China",
+          "title": "Climate change in China",
+          "weight": "400b15f8aef214ca"
+        },
+        {
+          "docid": 1013,
+          "path": "C/Abrupt_climate_change",
+          "target": "Abrupt_climate_change",
+          "title": "Abrupt climate change",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1299,
+          "path": "C/Chicago_Climate_Exchange",
+          "target": "Chicago_Climate_Exchange",
+          "title": "Chicago Climate Exchange",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1834,
+          "path": "C/Climate_Change_Authority",
+          "target": "Climate_Change_Authority",
+          "title": "Climate Change Authority",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2118,
+          "path": "C/Climate_Change_Bill",
+          "target": "Climate_Change_Bill",
+          "title": "Climate Change Bill",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 2119,
+          "path": "C/Climate_Change_Capital",
+          "target": "Climate_Change_Capital",
+          "title": "Climate Change Capital",
+          "weight": "400b1578f56be56a"
+        },
+        {
+          "docid": 1835,
+          "path": "C/Climate_Change_Coalition",
+          "target": "Climate_Change_Coalition",
+          "title": "Climate Change Coalition",
+          "weight": "400b1578f56be56a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "CLIMATE CH",
+      "total": 364
+    },
+    {
+      "hits": [
+        {
+          "docid": 3417,
+          "path": "C/Climate_200",
+          "target": "Climate_200",
+          "title": "Climate 200",
+          "weight": "401763873b840f07"
+        },
+        {
+          "docid": 775,
+          "path": "C/Climate_Audit",
+          "target": "Climate_Audit",
+          "title": "Climate Audit",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2370,
+          "path": "C/Climate_Capitalism",
+          "target": "Climate_Capitalism",
+          "title": "Climate Capitalism",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2885,
+          "path": "C/Climate_Central",
+          "target": "Climate_Central",
+          "title": "Climate Central",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 3165,
+          "path": "C/Climate_Challenge",
+          "target": "Climate_Challenge",
+          "title": "Climate Challenge",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1577,
+          "path": "C/Climate_Clock",
+          "target": "Climate_Clock",
+          "title": "Climate Clock",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 30,
+          "path": "C/Climate_Commission",
+          "target": "Climate_Commission",
+          "title": "Climate Commission",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 1836,
+          "path": "C/Climate_Council",
+          "target": "Climate_Council",
+          "title": "Climate Council",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 2887,
+          "path": "C/Climate_Feedback",
+          "target": "Climate_Feedback",
+          "title": "Climate Feedback",
+          "weight": "401762c46ab36c49"
+        },
+        {
+          "docid": 779,
+          "path": "C/Climate_Group",
+          "target": "Climate_Group",
+          "title": "Climate Group",
+          "weight": "401762c46ab36c49"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climàte",
+      "total": 677
+    },
+    {
+      "hits": [
+        {
+          "docid": 3368,
+          "path": "C/The_Deniers",
+          "target": "The_Deniers",
+          "title": "The Deniers",
+          "weight": "40251d3abb955c88"
+        },
+        {
+          "docid": 2560,
+          "path": "C/The_Holocene",
+          "target": "The_Holocene",
+          "title": "The Holocene",
+          "weight": "40251d3abb955c88"
+        },
+        {
+          "docid": 452,
+          "path": "C/The_Ministry_for_the_Future",
+          "target": "The_Ministry_for_the_Future",
+          "title": "The Ministry for the Future",
+          "weight": "40251ce2cc142df4"
+        },
+        {
+          "docid": 2044,
+          "path": "C/The_Parrot_and_the_Igloo",
+          "target": "The_Parrot_and_the_Igloo",
+          "title": "The Parrot and the Igloo",
+          "weight": "40251ce2cc142df4"
+        },
+        {
+          "docid": 1504,
+          "path": "C/The_1975_(song)",
+          "target": "The_1975_(song)",
+          "title": "The 1975 (song)",
+          "weight": "40251c8ae2b7fed9"
+        },
+        {
+          "docid": 2556,
+          "path": "C/The_2030_°Challenge",
+          "target": "The_2030_°Challenge",
+          "title": "The 2030 °Challenge",
+          "weight": "40251c8ae2b7fed9"
+        },
+        {
+          "docid": 2814,
+          "path": "C/The_Adaptation_Fund",
+          "target": "The_Adaptation_Fund",
+          "title": "The Adaptation Fund",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 2815,
+          "path": "C/The_B_Team",
+          "target": "The_B_Team",
+          "title": "The B Team",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 3544,
+          "path": "C/The_Blue_Economy",
+          "target": "The_Blue_Economy",
+          "title": "The Blue Economy",
+          "weight": "40251bdb154b4e01"
+        },
+        {
+          "docid": 2303,
+          "path": "C/The_Carbon_Principles",
+          "target": "The_Carbon_Principles",
+          "title": "The Carbon Principles",
+          "weight": "40251bdb154b4e01"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "the",
+      "total": 250
+    },
+    {
+      "hits": [
+        {
+          "docid": 3227,
+          "path": "C/Floods_of_2021",
+          "target": "Floods_of_2021",
+          "title": "Floods of 2021",
+          "weight": "401c8d673495ad5f"
+        },
+        {
+          "docid": 1423,
+          "path": "C/List_of_ministers_of_climate_change",
+          "target": "List_of_ministers_of_climate_change",
+          "title": "List of ministers of climate change",
+          "weight": "401c8cf050bc0711"
+        },
+        {
+          "docid": 498,
+          "path": "C/Atmosphere_of_Earth",
+          "target": "Atmosphere_of_Earth",
+          "title": "Atmosphere of Earth",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 1321,
+          "path": "C/Climate_of_Antarctica",
+          "target": "Climate_of_Antarctica",
+          "title": "Climate of Antarctica",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 2645,
+          "path": "C/Climate_of_Asia",
+          "target": "Climate_of_Asia",
+          "title": "Climate of Asia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 3185,
+          "path": "C/Climate_of_China",
+          "target": "Climate_of_China",
+          "title": "Climate of China",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 799,
+          "path": "C/Climate_of_Colombia",
+          "target": "Climate_of_Colombia",
+          "title": "Climate of Colombia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 288,
+          "path": "C/Climate_of_Ecuador",
+          "target": "Climate_of_Ecuador",
+          "title": "Climate of Ecuador",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 540,
+          "path": "C/Climate_of_Estonia",
+          "target": "Climate_of_Estonia",
+          "title": "Climate of Estonia",
+          "weight": "401c8c7970c06a36"
+        },
+        {
+          "docid": 1853,
+          "path": "C/Climate_of_Ethiopia",
+          "target": "Climate_of_Ethiopia",
+          "title": "Climate of Ethiopia",
+          "weight": "401c8c7970c06a36"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "of",
+      "total": 308
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "   ",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 1000,
+      "query": "climate",
+      "total": 677
+    }
+  ],
+  "withns": [
+    {
+      "hits": [
+        {
+          "docid": 7230,
+          "path": "A/A._A._Gore",
+          "target": null,
+          "title": "A. A. Gore",
+          "weight": "4026b0f046ae4245"
+        },
+        {
+          "docid": 6540,
+          "path": "A/A/C",
+          "target": null,
+          "title": "A/C",
+          "weight": "4026b00b942cd3d8"
+        },
+        {
+          "docid": 12037,
+          "path": "A/A/c",
+          "target": null,
+          "title": "A/c",
+          "weight": "4026b00b942cd3d8"
+        },
+        {
+          "docid": 17468,
+          "path": "A/MPAS-A",
+          "target": null,
+          "title": "MPAS-A",
+          "weight": "4026b00b942cd3d8"
+        },
+        {
+          "docid": 17322,
+          "path": "A/Al_A._Gore",
+          "target": null,
+          "title": "Al A. Gore",
+          "weight": "4026aea020f9733d"
+        },
+        {
+          "docid": 6989,
+          "path": "A/Albert_A._Gore",
+          "target": null,
+          "title": "Albert A. Gore",
+          "weight": "4026aea020f9733d"
+        },
+        {
+          "docid": 17222,
+          "path": "A/Automobile_A/C",
+          "target": null,
+          "title": "Automobile A/C",
+          "weight": "4026aea020f9733d"
+        },
+        {
+          "docid": 2519,
+          "path": "A/A_Big_Fix",
+          "target": null,
+          "title": "A Big Fix",
+          "weight": "4026ae42652b87b8"
+        },
+        {
+          "docid": 2234,
+          "path": "A/A_Children's_Bible",
+          "target": null,
+          "title": "A Children's Bible",
+          "weight": "4026ae42652b87b8"
+        },
+        {
+          "docid": 2137,
+          "path": "A/A_Perfect_Planet",
+          "target": null,
+          "title": "A Perfect Planet",
+          "weight": "4026ae42652b87b8"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "a",
+      "total": 3488
+    },
+    {
+      "hits": [
+        {
+          "docid": 8648,
+          "path": "A/C=C",
+          "target": null,
+          "title": "C=C",
+          "weight": "4028ea9bae264cac"
+        },
+        {
+          "docid": 6540,
+          "path": "A/A/C",
+          "target": null,
+          "title": "A/C",
+          "weight": "4028e8a56e170d89"
+        },
+        {
+          "docid": 12037,
+          "path": "A/A/c",
+          "target": null,
+          "title": "A/c",
+          "weight": "4028e8a56e170d89"
+        },
+        {
+          "docid": 19378,
+          "path": "A/C_Charge",
+          "target": null,
+          "title": "C Charge",
+          "weight": "4028e8a56e170d89"
+        },
+        {
+          "docid": 3910,
+          "path": "A/C_charge",
+          "target": null,
+          "title": "C charge",
+          "weight": "4028e8a56e170d89"
+        },
+        {
+          "docid": 10725,
+          "path": "A/C-FACT",
+          "target": null,
+          "title": "C-FACT",
+          "weight": "4028e8a56e170d89"
+        },
+        {
+          "docid": 1655,
+          "path": "A/Christopher_C._Horner",
+          "target": null,
+          "title": "Christopher C. Horner",
+          "weight": "4028e6d650f78604"
+        },
+        {
+          "docid": 3420,
+          "path": "A/Amy_C._Clement",
+          "target": null,
+          "title": "Amy C. Clement",
+          "weight": "4028e6af7d19aecf"
+        },
+        {
+          "docid": 19581,
+          "path": "A/Andrew_C._Revkin",
+          "target": null,
+          "title": "Andrew C. Revkin",
+          "weight": "4028e6af7d19aecf"
+        },
+        {
+          "docid": 17222,
+          "path": "A/Automobile_A/C",
+          "target": null,
+          "title": "Automobile A/C",
+          "weight": "4028e6af7d19aecf"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "c",
+      "total": 5894
+    },
+    {
+      "hits": [
+        {
+          "docid": 19369,
+          "path": "A/Mg/Ca",
+          "target": null,
+          "title": "Mg/Ca",
+          "weight": "4034ce9d85a1925a"
+        },
+        {
+          "docid": 18573,
+          "path": "A/CA_Air_Resources_Board",
+          "target": null,
+          "title": "CA Air Resources Board",
+          "weight": "4034cb573460b940"
+        },
+        {
+          "docid": 3328,
+          "path": "A/Candis_Callison",
+          "target": null,
+          "title": "Candis Callison",
+          "weight": "40064dbe0b319f20"
+        },
+        {
+          "docid": 737,
+          "path": "A/Carbon_capture",
+          "target": null,
+          "title": "Carbon capture",
+          "weight": "40064dbe0b319f20"
+        },
+        {
+          "docid": 8377,
+          "path": "A/Cattle_cake",
+          "target": null,
+          "title": "Cattle cake",
+          "weight": "40064dbe0b319f20"
+        },
+        {
+          "docid": 6360,
+          "path": "A/California_Clean_Car",
+          "target": null,
+          "title": "California Clean Car",
+          "weight": "40064cdd379ae44e"
+        },
+        {
+          "docid": 8781,
+          "path": "A/Campus_Carbon_Neutrality",
+          "target": null,
+          "title": "Campus Carbon Neutrality",
+          "weight": "40064cdd379ae44e"
+        },
+        {
+          "docid": 14689,
+          "path": "A/Campus_carbon_neutrality",
+          "target": null,
+          "title": "Campus carbon neutrality",
+          "weight": "40064cdd379ae44e"
+        },
+        {
+          "docid": 11745,
+          "path": "A/Carbon_Air_Capture",
+          "target": null,
+          "title": "Carbon Air Capture",
+          "weight": "40064cdd379ae44e"
+        },
+        {
+          "docid": 13922,
+          "path": "A/Carbon_air_capture",
+          "target": null,
+          "title": "Carbon air capture",
+          "weight": "40064cdd379ae44e"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ca",
+      "total": 1149
+    },
+    {
+      "hits": [
+        {
+          "docid": 1923,
+          "path": "A/Black_carbon",
+          "target": null,
+          "title": "Black carbon",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 13001,
+          "path": "A/Blue_Carbon",
+          "target": null,
+          "title": "Blue Carbon",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 1901,
+          "path": "A/Blue_carbon",
+          "target": null,
+          "title": "Blue carbon",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 678,
+          "path": "A/Carbon_Brief",
+          "target": null,
+          "title": "Carbon Brief",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 3121,
+          "path": "A/Carbon_Clear",
+          "target": null,
+          "title": "Carbon Clear",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 14404,
+          "path": "A/Carbon_Committee",
+          "target": null,
+          "title": "Carbon Committee",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 11433,
+          "path": "A/Carbon_Conversations",
+          "target": null,
+          "title": "Carbon Conversations",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 5589,
+          "path": "A/Carbon_Credit",
+          "target": null,
+          "title": "Carbon Credit",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 19286,
+          "path": "A/Carbon_Credits",
+          "target": null,
+          "title": "Carbon Credits",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 4080,
+          "path": "A/Carbon_Cycle",
+          "target": null,
+          "title": "Carbon Cycle",
+          "weight": "40257a08d46d443c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "carbon",
+      "total": 566
+    },
+    {
+      "hits": [
+        {
+          "docid": 14404,
+          "path": "A/Carbon_Committee",
+          "target": null,
+          "title": "Carbon Committee",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 11433,
+          "path": "A/Carbon_Conversations",
+          "target": null,
+          "title": "Carbon Conversations",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 5589,
+          "path": "A/Carbon_Credit",
+          "target": null,
+          "title": "Carbon Credit",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 19286,
+          "path": "A/Carbon_Credits",
+          "target": null,
+          "title": "Carbon Credits",
+          "weight": "40257a08d46d443c"
+        },
+        {
+          "docid": 4080,
+          "path": "A/Carbon_Cycle",
+          "target": null,
+          "title": "Carbon Cycle",
+          "weight": "40257a08d46d443c"
+        }
+      ],
+      "limit": 5,
+      "offset": 5,
+      "query": "carbon",
+      "total": 566
+    },
+    {
+      "hits": [
+        {
+          "docid": 3755,
+          "path": "A/Climate_200",
+          "target": null,
+          "title": "Climate 200",
+          "weight": "4015d1f72edd6bb8"
+        },
+        {
+          "docid": 5021,
+          "path": "A/Antarctic_Climate",
+          "target": null,
+          "title": "Antarctic Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 16408,
+          "path": "A/Antarctic_climate",
+          "target": null,
+          "title": "Antarctic climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 9063,
+          "path": "A/Antarctica/Climate",
+          "target": null,
+          "title": "Antarctica/Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 8259,
+          "path": "A/Climate_&_Development",
+          "target": null,
+          "title": "Climate & Development",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 20295,
+          "path": "A/Climate_Action",
+          "target": null,
+          "title": "Climate Action",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19796,
+          "path": "A/Climate_Apocalypse",
+          "target": null,
+          "title": "Climate Apocalypse",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19750,
+          "path": "A/Climate_Appraisal",
+          "target": null,
+          "title": "Climate Appraisal",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 909,
+          "path": "A/Climate_Audit",
+          "target": null,
+          "title": "Climate Audit",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 18943,
+          "path": "A/Climate_Bond",
+          "target": null,
+          "title": "Climate Bond",
+          "weight": "4015d1521244ff7c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate",
+      "total": 2903
+    },
+    {
+      "hits": [
+        {
+          "docid": 3515,
+          "path": "A/Climate_Challenge",
+          "target": null,
+          "title": "Climate Challenge",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 20009,
+          "path": "A/Climate_Change",
+          "target": null,
+          "title": "Climate Change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 16556,
+          "path": "A/Climate_chane",
+          "target": null,
+          "title": "Climate chane",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 177,
+          "path": "A/Climate_change",
+          "target": null,
+          "title": "Climate change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 13965,
+          "path": "A/Climate_changes",
+          "target": null,
+          "title": "Climate changes",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 4625,
+          "path": "A/Climate_chnage",
+          "target": null,
+          "title": "Climate chnage",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 13737,
+          "path": "A/Climate-change",
+          "target": null,
+          "title": "Climate-change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 14299,
+          "path": "A/Children_climate_change",
+          "target": null,
+          "title": "Children climate change",
+          "weight": "40104480f7f2d7b7"
+        },
+        {
+          "docid": 14818,
+          "path": "A/China's_Climate_Change",
+          "target": null,
+          "title": "China's Climate Change",
+          "weight": "40104480f7f2d7b7"
+        },
+        {
+          "docid": 19614,
+          "path": "A/Climate_Change_1995",
+          "target": null,
+          "title": "Climate Change 1995",
+          "weight": "401044134a71f57a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate ch",
+      "total": 1545
+    },
+    {
+      "hits": [
+        {
+          "docid": 20009,
+          "path": "A/Climate_Change",
+          "target": null,
+          "title": "Climate Change",
+          "weight": "40262ab9aa59779e"
+        },
+        {
+          "docid": 177,
+          "path": "A/Climate_change",
+          "target": null,
+          "title": "Climate change",
+          "weight": "40262ab9aa59779e"
+        },
+        {
+          "docid": 13737,
+          "path": "A/Climate-change",
+          "target": null,
+          "title": "Climate-change",
+          "weight": "40262ab9aa59779e"
+        },
+        {
+          "docid": 19614,
+          "path": "A/Climate_Change_1995",
+          "target": null,
+          "title": "Climate Change 1995",
+          "weight": "402629da49554664"
+        },
+        {
+          "docid": 11655,
+          "path": "A/Climate_Change_2007",
+          "target": null,
+          "title": "Climate Change 2007",
+          "weight": "402629da49554664"
+        },
+        {
+          "docid": 17735,
+          "path": "A/Climate_change_2007",
+          "target": null,
+          "title": "Climate change 2007",
+          "weight": "402629da49554664"
+        },
+        {
+          "docid": 1292,
+          "path": "A/Abrupt_climate_change",
+          "target": null,
+          "title": "Abrupt climate change",
+          "weight": "402628faf9e66f1d"
+        },
+        {
+          "docid": 15294,
+          "path": "A/Address_climate_change",
+          "target": null,
+          "title": "Address climate change",
+          "weight": "402628faf9e66f1d"
+        },
+        {
+          "docid": 15009,
+          "path": "A/Addressing_climate_change",
+          "target": null,
+          "title": "Addressing climate change",
+          "weight": "402628faf9e66f1d"
+        },
+        {
+          "docid": 16215,
+          "path": "A/American_climate_change",
+          "target": null,
+          "title": "American climate change",
+          "weight": "402628faf9e66f1d"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change",
+      "total": 1526
+    },
+    {
+      "hits": [
+        {
+          "docid": 1949,
+          "path": "A/Climate_change_in_India",
+          "target": null,
+          "title": "Climate change in India",
+          "weight": "402effbe2f182737"
+        },
+        {
+          "docid": 2190,
+          "path": "A/Climate_change_in_Indiana",
+          "target": null,
+          "title": "Climate change in Indiana",
+          "weight": "402effbe2f182737"
+        },
+        {
+          "docid": 2074,
+          "path": "A/Climate_change_in_Indonesia",
+          "target": null,
+          "title": "Climate change in Indonesia",
+          "weight": "402effbe2f182737"
+        },
+        {
+          "docid": 13287,
+          "path": "A/Climate_Change_In_Alberta",
+          "target": null,
+          "title": "Climate Change In Alberta",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 16696,
+          "path": "A/Climate_Change_in_Australia",
+          "target": null,
+          "title": "Climate Change in Australia",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 14445,
+          "path": "A/Climate_Change_in_Bangladesh",
+          "target": null,
+          "title": "Climate Change in Bangladesh",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 9636,
+          "path": "A/Climate_Change_in_Botswana",
+          "target": null,
+          "title": "Climate Change in Botswana",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 10980,
+          "path": "A/Climate_Change_in_Eswatini",
+          "target": null,
+          "title": "Climate Change in Eswatini",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 17801,
+          "path": "A/Climate_Change_in_Greece",
+          "target": null,
+          "title": "Climate Change in Greece",
+          "weight": "402eff21e0665fad"
+        },
+        {
+          "docid": 5671,
+          "path": "A/Climate_Change_in_Italy",
+          "target": null,
+          "title": "Climate Change in Italy",
+          "weight": "402eff21e0665fad"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in",
+      "total": 572
+    },
+    {
+      "hits": [
+        {
+          "docid": 13287,
+          "path": "A/Climate_Change_In_Alberta",
+          "target": null,
+          "title": "Climate Change In Alberta",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 16696,
+          "path": "A/Climate_Change_in_Australia",
+          "target": null,
+          "title": "Climate Change in Australia",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 14445,
+          "path": "A/Climate_Change_in_Bangladesh",
+          "target": null,
+          "title": "Climate Change in Bangladesh",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 9636,
+          "path": "A/Climate_Change_in_Botswana",
+          "target": null,
+          "title": "Climate Change in Botswana",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 10980,
+          "path": "A/Climate_Change_in_Eswatini",
+          "target": null,
+          "title": "Climate Change in Eswatini",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 17801,
+          "path": "A/Climate_Change_in_Greece",
+          "target": null,
+          "title": "Climate Change in Greece",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 5671,
+          "path": "A/Climate_Change_in_Italy",
+          "target": null,
+          "title": "Climate Change in Italy",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 12298,
+          "path": "A/Climate_Change_in_Namibia",
+          "target": null,
+          "title": "Climate Change in Namibia",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 20208,
+          "path": "A/Climate_Change_in_Nigeria",
+          "target": null,
+          "title": "Climate Change in Nigeria",
+          "weight": "402b1e935d6a716b"
+        },
+        {
+          "docid": 4820,
+          "path": "A/Climate_Change_in_Uganda",
+          "target": null,
+          "title": "Climate Change in Uganda",
+          "weight": "402b1e935d6a716b"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate change in ",
+      "total": 508
+    },
+    {
+      "hits": [
+        {
+          "docid": 17886,
+          "path": "A/Lower_sea-levels",
+          "target": null,
+          "title": "Lower sea-levels",
+          "weight": "40200b4a19a88df2"
+        },
+        {
+          "docid": 5302,
+          "path": "A/Future_sea_level",
+          "target": null,
+          "title": "Future sea level",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 18017,
+          "path": "A/Increasing_sea_levels",
+          "target": null,
+          "title": "Increasing sea levels",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 18807,
+          "path": "A/Rising_sea_level",
+          "target": null,
+          "title": "Rising sea level",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 12264,
+          "path": "A/Rising_sea_levels",
+          "target": null,
+          "title": "Rising sea levels",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 12205,
+          "path": "A/Sea_Level_Rise",
+          "target": null,
+          "title": "Sea Level Rise",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 13525,
+          "path": "A/Sea_level_change",
+          "target": null,
+          "title": "Sea level change",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 5547,
+          "path": "A/Sea_level_increase",
+          "target": null,
+          "title": "Sea level increase",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 15249,
+          "path": "A/Sea_level_measurement",
+          "target": null,
+          "title": "Sea level measurement",
+          "weight": "40200a9ea605d30b"
+        },
+        {
+          "docid": 1367,
+          "path": "A/Sea_level_rise",
+          "target": null,
+          "title": "Sea level rise",
+          "weight": "40200a9ea605d30b"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "sea l",
+      "total": 52
+    },
+    {
+      "hits": [
+        {
+          "docid": 14772,
+          "path": "A/GLACIER",
+          "target": null,
+          "title": "GLACIER",
+          "weight": "4032861879a774e4"
+        },
+        {
+          "docid": 618,
+          "path": "A/Glacier",
+          "target": null,
+          "title": "Glacier",
+          "weight": "4032861879a774e4"
+        },
+        {
+          "docid": 3843,
+          "path": "A/Alpine_glacier",
+          "target": null,
+          "title": "Alpine glacier",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 9864,
+          "path": "A/Channel_glacier",
+          "target": null,
+          "title": "Channel glacier",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 16274,
+          "path": "A/Continental_glacier",
+          "target": null,
+          "title": "Continental glacier",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 11503,
+          "path": "A/Doomsday_Glacier",
+          "target": null,
+          "title": "Doomsday Glacier",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 15570,
+          "path": "A/Glacier_flow",
+          "target": null,
+          "title": "Glacier flow",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 15434,
+          "path": "A/Glacier_melting",
+          "target": null,
+          "title": "Glacier melting",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 18077,
+          "path": "A/Glacier_retreat",
+          "target": null,
+          "title": "Glacier retreat",
+          "weight": "4032858c4e8fb302"
+        },
+        {
+          "docid": 2844,
+          "path": "A/Horstman_Glacier",
+          "target": null,
+          "title": "Horstman Glacier",
+          "weight": "4032858c4e8fb302"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "glacier",
+      "total": 47
+    },
+    {
+      "hits": [
+        {
+          "docid": 14266,
+          "path": "A/Arctic_ice",
+          "target": null,
+          "title": "Arctic ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 12674,
+          "path": "A/Basal_ice",
+          "target": null,
+          "title": "Basal ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 10190,
+          "path": "A/Burning_ice",
+          "target": null,
+          "title": "Burning ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 1205,
+          "path": "A/Chasing_Ice",
+          "target": null,
+          "title": "Chasing Ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 16878,
+          "path": "A/Combustible_ice",
+          "target": null,
+          "title": "Combustible ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 12593,
+          "path": "A/Flammable_ice",
+          "target": null,
+          "title": "Flammable ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 16109,
+          "path": "A/Glacial_ice",
+          "target": null,
+          "title": "Glacial ice",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 7260,
+          "path": "A/Hydrogen_ICE",
+          "target": null,
+          "title": "Hydrogen ICE",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 10816,
+          "path": "A/ICE_ban",
+          "target": null,
+          "title": "ICE ban",
+          "weight": "402e4c9d5b3e171a"
+        },
+        {
+          "docid": 5647,
+          "path": "A/Ice_Bear",
+          "target": null,
+          "title": "Ice Bear",
+          "weight": "402e4c9d5b3e171a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "ice",
+      "total": 144
+    },
+    {
+      "hits": [
+        {
+          "docid": 4352,
+          "path": "A/Global_Green",
+          "target": null,
+          "title": "Global Green",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 19164,
+          "path": "A/Go_green",
+          "target": null,
+          "title": "Go green",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 6520,
+          "path": "A/Going_green",
+          "target": null,
+          "title": "Going green",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 5724,
+          "path": "A/Green_(environment)",
+          "target": null,
+          "title": "Green (environment)",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 17179,
+          "path": "A/Green_(politics)",
+          "target": null,
+          "title": "Green (politics)",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 15635,
+          "path": "A/Green_Agenda",
+          "target": null,
+          "title": "Green Agenda",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 7378,
+          "path": "A/Green_Bonds",
+          "target": null,
+          "title": "Green Bonds",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 16936,
+          "path": "A/Green_Conventions",
+          "target": null,
+          "title": "Green Conventions",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 5576,
+          "path": "A/Green_Development",
+          "target": null,
+          "title": "Green Development",
+          "weight": "40292dd39b3c4eba"
+        },
+        {
+          "docid": 16560,
+          "path": "A/Green_Economy",
+          "target": null,
+          "title": "Green Economy",
+          "weight": "40292dd39b3c4eba"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "green",
+      "total": 507
+    },
+    {
+      "hits": [
+        {
+          "docid": 10990,
+          "path": "A/Global_temperature",
+          "target": null,
+          "title": "Global temperature",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 12932,
+          "path": "A/Hottest_temperature",
+          "target": null,
+          "title": "Hottest temperature",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 2373,
+          "path": "A/Ocean_temperature",
+          "target": null,
+          "title": "Ocean temperature",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 20366,
+          "path": "A/Sea_temperature",
+          "target": null,
+          "title": "Sea temperature",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 1980,
+          "path": "A/Temperature_gradient",
+          "target": null,
+          "title": "Temperature gradient",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 12316,
+          "path": "A/Temperature_knitting",
+          "target": null,
+          "title": "Temperature knitting",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 8023,
+          "path": "A/Temperature_proxies",
+          "target": null,
+          "title": "Temperature proxies",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 12848,
+          "path": "A/Temperature_record",
+          "target": null,
+          "title": "Temperature record",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 5734,
+          "path": "A/Temperature_records",
+          "target": null,
+          "title": "Temperature records",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 19847,
+          "path": "A/Temperature_transfer",
+          "target": null,
+          "title": "Temperature transfer",
+          "weight": "4030902f0cfe565c"
+        },
+        {
+          "docid": 6764,
+          "path": "A/Average_global_temperature",
+          "target": null,
+          "title": "Average global temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 9083,
+          "path": "A/Average_surface_temperature",
+          "target": null,
+          "title": "Average surface temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 12422,
+          "path": "A/Deep_ocean_temperature",
+          "target": null,
+          "title": "Deep ocean temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 9598,
+          "path": "A/Earth's_temperature_record",
+          "target": null,
+          "title": "Earth's temperature record",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 6712,
+          "path": "A/Exhaust_gas_temperature",
+          "target": null,
+          "title": "Exhaust gas temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 12308,
+          "path": "A/Global_average_temperature",
+          "target": null,
+          "title": "Global average temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 1081,
+          "path": "A/Global_surface_temperature",
+          "target": null,
+          "title": "Global surface temperature",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 13111,
+          "path": "A/Global_temperature_history",
+          "target": null,
+          "title": "Global temperature history",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 3605,
+          "path": "A/Global_temperature_record",
+          "target": null,
+          "title": "Global temperature record",
+          "weight": "40308ee14841e0aa"
+        },
+        {
+          "docid": 19686,
+          "path": "A/Global_temperature_regulation",
+          "target": null,
+          "title": "Global temperature regulation",
+          "weight": "40308ee14841e0aa"
+        }
+      ],
+      "limit": 20,
+      "offset": 0,
+      "query": "temperature",
+      "total": 83
+    },
+    {
+      "hits": [
+        {
+          "docid": 11577,
+          "path": "A/El_Nigno",
+          "target": null,
+          "title": "El Nigno",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 19831,
+          "path": "A/El_Nina",
+          "target": null,
+          "title": "El Nina",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 13912,
+          "path": "A/El_Ninho",
+          "target": null,
+          "title": "El Ninho",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 7856,
+          "path": "A/El_Nino",
+          "target": null,
+          "title": "El Nino",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 19350,
+          "path": "A/El_Ninyo",
+          "target": null,
+          "title": "El Ninyo",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 5968,
+          "path": "A/El_Ninõ",
+          "target": null,
+          "title": "El Ninõ",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 13422,
+          "path": "A/El_Niño",
+          "target": null,
+          "title": "El Niño",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 10356,
+          "path": "A/El_nino",
+          "target": null,
+          "title": "El nino",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 10833,
+          "path": "A/El_niño",
+          "target": null,
+          "title": "El niño",
+          "weight": "402585128e2ebf2e"
+        },
+        {
+          "docid": 14713,
+          "path": "A/1997-98_El_Niño",
+          "target": null,
+          "title": "1997-98 El Niño",
+          "weight": "40258360e7d55082"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "el ni",
+      "total": 43
+    },
+    {
+      "hits": [
+        {
+          "docid": 12907,
+          "path": "A/Paris_2015",
+          "target": null,
+          "title": "Paris 2015",
+          "weight": "4032e655285d409a"
+        },
+        {
+          "docid": 1719,
+          "path": "A/Paris_Agreement",
+          "target": null,
+          "title": "Paris Agreement",
+          "weight": "4032e5c6250d8266"
+        },
+        {
+          "docid": 7103,
+          "path": "A/Paris_agreement",
+          "target": null,
+          "title": "Paris agreement",
+          "weight": "4032e5c6250d8266"
+        },
+        {
+          "docid": 9904,
+          "path": "A/2015_paris_summit",
+          "target": null,
+          "title": "2015 paris summit",
+          "weight": "4032e507b61d16d5"
+        },
+        {
+          "docid": 14902,
+          "path": "A/Paris_Agreement_2015",
+          "target": null,
+          "title": "Paris Agreement 2015",
+          "weight": "4032e507b61d16d5"
+        },
+        {
+          "docid": 19864,
+          "path": "A/Paris_agreement_2015",
+          "target": null,
+          "title": "Paris agreement 2015",
+          "weight": "4032e507b61d16d5"
+        },
+        {
+          "docid": 12574,
+          "path": "A/Accord_de_Paris",
+          "target": null,
+          "title": "Accord de Paris",
+          "weight": "4032e449562a208a"
+        },
+        {
+          "docid": 7901,
+          "path": "A/Agreement_of_Paris",
+          "target": null,
+          "title": "Agreement of Paris",
+          "weight": "4032e449562a208a"
+        },
+        {
+          "docid": 7431,
+          "path": "A/Paris_Climate_Accord",
+          "target": null,
+          "title": "Paris Climate Accord",
+          "weight": "4032e449562a208a"
+        },
+        {
+          "docid": 19377,
+          "path": "A/Paris_Climate_Accords",
+          "target": null,
+          "title": "Paris Climate Accords",
+          "weight": "4032e449562a208a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "paris",
+      "total": 37
+    },
+    {
+      "hits": [
+        {
+          "docid": 2289,
+          "path": "A/Coral_bleaching",
+          "target": null,
+          "title": "Coral bleaching",
+          "weight": "40346ece056c297d"
+        },
+        {
+          "docid": 13034,
+          "path": "A/Coral_Reef_Bleaching",
+          "target": null,
+          "title": "Coral Reef Bleaching",
+          "weight": "40346d32467f7246"
+        },
+        {
+          "docid": 2986,
+          "path": "A/Coral_Triangle_Initiative",
+          "target": null,
+          "title": "Coral Triangle Initiative",
+          "weight": "40346d32467f7246"
+        },
+        {
+          "docid": 18033,
+          "path": "A/Coral_triangle_initiative",
+          "target": null,
+          "title": "Coral triangle initiative",
+          "weight": "40346d32467f7246"
+        },
+        {
+          "docid": 8706,
+          "path": "A/2016_coral_bleaching_event",
+          "target": null,
+          "title": "2016 coral bleaching event",
+          "weight": "40346c647f5701c5"
+        },
+        {
+          "docid": 5114,
+          "path": "A/Causes_of_coral_bleaching",
+          "target": null,
+          "title": "Causes of coral bleaching",
+          "weight": "40346b96c85ff685"
+        },
+        {
+          "docid": 1472,
+          "path": "A/International_Coral_Reef_Initiative",
+          "target": null,
+          "title": "International Coral Reef Initiative",
+          "weight": "40346b96c85ff685"
+        },
+        {
+          "docid": 9190,
+          "path": "A/Coral_Triangle_Initiative_on_Coral_Reefs,_Fisheries,_and_Food_Security",
+          "target": null,
+          "title": "Coral Triangle Initiative on Coral Reefs, Fisheries, and Food Security",
+          "weight": "403469fb8afe6b20"
+        },
+        {
+          "docid": 3093,
+          "path": "A/Coral_in_non-tropical_regions",
+          "target": null,
+          "title": "Coral in non-tropical regions",
+          "weight": "403469fb8afe6b20"
+        },
+        {
+          "docid": 9866,
+          "path": "A/Economic_effects_of_coral_bleaching",
+          "target": null,
+          "title": "Economic effects of coral bleaching",
+          "weight": "403469fb8afe6b20"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "coral",
+      "total": 22
+    },
+    {
+      "hits": [
+        {
+          "docid": 3520,
+          "path": "A/Effects_of_cars",
+          "target": null,
+          "title": "Effects of cars",
+          "weight": "402d5ee0df3d81a0"
+        },
+        {
+          "docid": 11109,
+          "path": "A/Beneficial_effects_of_floods",
+          "target": null,
+          "title": "Beneficial effects of floods",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 9973,
+          "path": "A/Economic_effects_of_deforestation",
+          "target": null,
+          "title": "Economic effects of deforestation",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 19822,
+          "path": "A/Effects_of_Global_Warming",
+          "target": null,
+          "title": "Effects of Global Warming",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 14639,
+          "path": "A/Effects_of_air_pollution",
+          "target": null,
+          "title": "Effects of air pollution",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 578,
+          "path": "A/Effects_of_climate_change",
+          "target": null,
+          "title": "Effects of climate change",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 13161,
+          "path": "A/Effects_of_global_warmin",
+          "target": null,
+          "title": "Effects of global warmin",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 7328,
+          "path": "A/Effects_of_global_warming",
+          "target": null,
+          "title": "Effects of global warming",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 10773,
+          "path": "A/Effects_of_human_overpopulation",
+          "target": null,
+          "title": "Effects of human overpopulation",
+          "weight": "402d5c91337d61c6"
+        },
+        {
+          "docid": 9478,
+          "path": "A/Environmental_effects_of_Bitcoin",
+          "target": null,
+          "title": "Environmental effects of Bitcoin",
+          "weight": "402d5c91337d61c6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "effects of",
+      "total": 322
+    },
+    {
+      "hits": [
+        {
+          "docid": 8248,
+          "path": "A/List_of_Flood",
+          "target": null,
+          "title": "List of Flood",
+          "weight": "4030e6b54d0704b0"
+        },
+        {
+          "docid": 14019,
+          "path": "A/List_of_cataclysms",
+          "target": null,
+          "title": "List of cataclysms",
+          "weight": "4030e6b54d0704b0"
+        },
+        {
+          "docid": 8217,
+          "path": "A/List_of_climatologists",
+          "target": null,
+          "title": "List of climatologists",
+          "weight": "4030e6b54d0704b0"
+        },
+        {
+          "docid": 4581,
+          "path": "A/List_of_Tropical_Depressions",
+          "target": null,
+          "title": "List of Tropical Depressions",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 907,
+          "path": "A/List_of_climate_activists",
+          "target": null,
+          "title": "List of climate activists",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 2057,
+          "path": "A/List_of_climate_scientists",
+          "target": null,
+          "title": "List of climate scientists",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 10574,
+          "path": "A/List_of_environmental_agreements",
+          "target": null,
+          "title": "List of environmental agreements",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 9268,
+          "path": "A/List_of_geoengineering_topics",
+          "target": null,
+          "title": "List of geoengineering topics",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 9861,
+          "path": "A/List_of_greenhouse_gases",
+          "target": null,
+          "title": "List of greenhouse gases",
+          "weight": "4030e560d385b21c"
+        },
+        {
+          "docid": 4406,
+          "path": "A/List_of_ice_ages",
+          "target": null,
+          "title": "List of ice ages",
+          "weight": "4030e560d385b21c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "list of",
+      "total": 114
+    },
+    {
+      "hits": [
+        {
+          "docid": 19900,
+          "path": "A/Global_Warming",
+          "target": null,
+          "title": "Global Warming",
+          "weight": "4016d5bc7c9be56b"
+        },
+        {
+          "docid": 18257,
+          "path": "A/Global_warming",
+          "target": null,
+          "title": "Global warming",
+          "weight": "4016d5bc7c9be56b"
+        },
+        {
+          "docid": 13952,
+          "path": "A/Global_wobble",
+          "target": null,
+          "title": "Global wobble",
+          "weight": "4016d5bc7c9be56b"
+        },
+        {
+          "docid": 17575,
+          "path": "A/Global_warming_wine",
+          "target": null,
+          "title": "Global warming wine",
+          "weight": "4016d51053a83783"
+        },
+        {
+          "docid": 14188,
+          "path": "A/Accelerated_global_warming",
+          "target": null,
+          "title": "Accelerated global warming",
+          "weight": "4016d3f05615a6b6"
+        },
+        {
+          "docid": 12437,
+          "path": "A/American_global_warming",
+          "target": null,
+          "title": "American global warming",
+          "weight": "4016d3f05615a6b6"
+        },
+        {
+          "docid": 7844,
+          "path": "A/Anthopogenic_global_warming",
+          "target": null,
+          "title": "Anthopogenic global warming",
+          "weight": "4016d3f05615a6b6"
+        },
+        {
+          "docid": 6843,
+          "path": "A/Anthropogenic_Global_Warming",
+          "target": null,
+          "title": "Anthropogenic Global Warming",
+          "weight": "4016d3f05615a6b6"
+        },
+        {
+          "docid": 17228,
+          "path": "A/Anthropogenic_Global_warming",
+          "target": null,
+          "title": "Anthropogenic Global warming",
+          "weight": "4016d3f05615a6b6"
+        },
+        {
+          "docid": 4528,
+          "path": "A/Anthropogenic_global_warming",
+          "target": null,
+          "title": "Anthropogenic global warming",
+          "weight": "4016d3f05615a6b6"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "global w",
+      "total": 451
+    },
+    {
+      "hits": [
+        {
+          "docid": 18451,
+          "path": "A/Agri_solar",
+          "target": null,
+          "title": "Agri solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 708,
+          "path": "A/Community_solar",
+          "target": null,
+          "title": "Community solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 15443,
+          "path": "A/Floating_Solar",
+          "target": null,
+          "title": "Floating Solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 222,
+          "path": "A/Floating_solar",
+          "target": null,
+          "title": "Floating solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 9677,
+          "path": "A/Photovoltaic_solar",
+          "target": null,
+          "title": "Photovoltaic solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 11374,
+          "path": "A/Pico_solar",
+          "target": null,
+          "title": "Pico solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 12442,
+          "path": "A/Rooftop_solar",
+          "target": null,
+          "title": "Rooftop solar",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 19787,
+          "path": "A/Solar_Arrays",
+          "target": null,
+          "title": "Solar Arrays",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 16659,
+          "path": "A/Solar_Energy",
+          "target": null,
+          "title": "Solar Energy",
+          "weight": "40298f2128b2692f"
+        },
+        {
+          "docid": 15484,
+          "path": "A/Solar_Generation",
+          "target": null,
+          "title": "Solar Generation",
+          "weight": "40298f2128b2692f"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "solar",
+      "total": 286
+    },
+    {
+      "hits": [
+        {
+          "docid": 3755,
+          "path": "A/Climate_200",
+          "target": null,
+          "title": "Climate 200",
+          "weight": "4015d1f72edd6bb8"
+        },
+        {
+          "docid": 5021,
+          "path": "A/Antarctic_Climate",
+          "target": null,
+          "title": "Antarctic Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 16408,
+          "path": "A/Antarctic_climate",
+          "target": null,
+          "title": "Antarctic climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 9063,
+          "path": "A/Antarctica/Climate",
+          "target": null,
+          "title": "Antarctica/Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 8259,
+          "path": "A/Climate_&_Development",
+          "target": null,
+          "title": "Climate & Development",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 20295,
+          "path": "A/Climate_Action",
+          "target": null,
+          "title": "Climate Action",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19796,
+          "path": "A/Climate_Apocalypse",
+          "target": null,
+          "title": "Climate Apocalypse",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19750,
+          "path": "A/Climate_Appraisal",
+          "target": null,
+          "title": "Climate Appraisal",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 909,
+          "path": "A/Climate_Audit",
+          "target": null,
+          "title": "Climate Audit",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 18943,
+          "path": "A/Climate_Bond",
+          "target": null,
+          "title": "Climate Bond",
+          "weight": "4015d1521244ff7c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "Climate",
+      "total": 2903
+    },
+    {
+      "hits": [
+        {
+          "docid": 3515,
+          "path": "A/Climate_Challenge",
+          "target": null,
+          "title": "Climate Challenge",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 20009,
+          "path": "A/Climate_Change",
+          "target": null,
+          "title": "Climate Change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 16556,
+          "path": "A/Climate_chane",
+          "target": null,
+          "title": "Climate chane",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 177,
+          "path": "A/Climate_change",
+          "target": null,
+          "title": "Climate change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 13965,
+          "path": "A/Climate_changes",
+          "target": null,
+          "title": "Climate changes",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 4625,
+          "path": "A/Climate_chnage",
+          "target": null,
+          "title": "Climate chnage",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 13737,
+          "path": "A/Climate-change",
+          "target": null,
+          "title": "Climate-change",
+          "weight": "401044b73ae15056"
+        },
+        {
+          "docid": 14299,
+          "path": "A/Children_climate_change",
+          "target": null,
+          "title": "Children climate change",
+          "weight": "40104480f7f2d7b7"
+        },
+        {
+          "docid": 14818,
+          "path": "A/China's_Climate_Change",
+          "target": null,
+          "title": "China's Climate Change",
+          "weight": "40104480f7f2d7b7"
+        },
+        {
+          "docid": 19614,
+          "path": "A/Climate_Change_1995",
+          "target": null,
+          "title": "Climate Change 1995",
+          "weight": "401044134a71f57a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "CLIMATE CH",
+      "total": 1545
+    },
+    {
+      "hits": [
+        {
+          "docid": 3755,
+          "path": "A/Climate_200",
+          "target": null,
+          "title": "Climate 200",
+          "weight": "4015d1f72edd6bb8"
+        },
+        {
+          "docid": 5021,
+          "path": "A/Antarctic_Climate",
+          "target": null,
+          "title": "Antarctic Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 16408,
+          "path": "A/Antarctic_climate",
+          "target": null,
+          "title": "Antarctic climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 9063,
+          "path": "A/Antarctica/Climate",
+          "target": null,
+          "title": "Antarctica/Climate",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 8259,
+          "path": "A/Climate_&_Development",
+          "target": null,
+          "title": "Climate & Development",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 20295,
+          "path": "A/Climate_Action",
+          "target": null,
+          "title": "Climate Action",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19796,
+          "path": "A/Climate_Apocalypse",
+          "target": null,
+          "title": "Climate Apocalypse",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 19750,
+          "path": "A/Climate_Appraisal",
+          "target": null,
+          "title": "Climate Appraisal",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 909,
+          "path": "A/Climate_Audit",
+          "target": null,
+          "title": "Climate Audit",
+          "weight": "4015d1521244ff7c"
+        },
+        {
+          "docid": 18943,
+          "path": "A/Climate_Bond",
+          "target": null,
+          "title": "Climate Bond",
+          "weight": "4015d1521244ff7c"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "climàte",
+      "total": 2903
+    },
+    {
+      "hits": [
+        {
+          "docid": 12809,
+          "path": "A/The_Antarctic",
+          "target": null,
+          "title": "The Antarctic",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 5719,
+          "path": "A/The_Anthropocene",
+          "target": null,
+          "title": "The Anthropocene",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 3348,
+          "path": "A/The_Deniers",
+          "target": null,
+          "title": "The Deniers",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 14394,
+          "path": "A/The_Goracle",
+          "target": null,
+          "title": "The Goracle",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 2655,
+          "path": "A/The_Holocene",
+          "target": null,
+          "title": "The Holocene",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 13976,
+          "path": "A/The_Tropics",
+          "target": null,
+          "title": "The Tropics",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 8068,
+          "path": "A/The_trees",
+          "target": null,
+          "title": "The trees",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 16463,
+          "path": "A/The_tropics",
+          "target": null,
+          "title": "The tropics",
+          "weight": "402110d1b7bb1b50"
+        },
+        {
+          "docid": 8825,
+          "path": "A/The_100,000_problem",
+          "target": null,
+          "title": "The 100,000 problem",
+          "weight": "40211025be84211a"
+        },
+        {
+          "docid": 9222,
+          "path": "A/The_100Ka_problem",
+          "target": null,
+          "title": "The 100Ka problem",
+          "weight": "40211025be84211a"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "the",
+      "total": 1202
+    },
+    {
+      "hits": [
+        {
+          "docid": 15712,
+          "path": "A/Department_of_Environment_of_Canada",
+          "target": null,
+          "title": "Department of Environment of Canada",
+          "weight": "401a42ff8d30282c"
+        },
+        {
+          "docid": 12209,
+          "path": "A/Disaster_of_535",
+          "target": null,
+          "title": "Disaster of 535",
+          "weight": "401a42ff8d30282c"
+        },
+        {
+          "docid": 3486,
+          "path": "A/Floods_of_2021",
+          "target": null,
+          "title": "Floods of 2021",
+          "weight": "401a42ff8d30282c"
+        },
+        {
+          "docid": 19860,
+          "path": "A/Guarantee_of_origin_of_electricity",
+          "target": null,
+          "title": "Guarantee of origin of electricity",
+          "weight": "401a42ff8d30282c"
+        },
+        {
+          "docid": 11737,
+          "path": "A/Ministry_of_Energy_of_Denmark",
+          "target": null,
+          "title": "Ministry of Energy of Denmark",
+          "weight": "401a42ff8d30282c"
+        },
+        {
+          "docid": 8458,
+          "path": "A/Acidification_of_lakes",
+          "target": null,
+          "title": "Acidification of lakes",
+          "weight": "401a41f6f2fdad9e"
+        },
+        {
+          "docid": 18240,
+          "path": "A/Advantages_of_biodiesel",
+          "target": null,
+          "title": "Advantages of biodiesel",
+          "weight": "401a41f6f2fdad9e"
+        },
+        {
+          "docid": 11804,
+          "path": "A/Age_of_Mankind",
+          "target": null,
+          "title": "Age of Mankind",
+          "weight": "401a41f6f2fdad9e"
+        },
+        {
+          "docid": 19554,
+          "path": "A/Age_of_Stupid",
+          "target": null,
+          "title": "Age of Stupid",
+          "weight": "401a41f6f2fdad9e"
+        },
+        {
+          "docid": 5229,
+          "path": "A/Age_of_stupid",
+          "target": null,
+          "title": "Age of stupid",
+          "weight": "401a41f6f2fdad9e"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "query": "of",
+      "total": 2079
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "climate xyzzy",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "",
+      "total": 0
+    },
+    {
+      "hits": [],
+      "limit": 10,
+      "offset": 0,
+      "query": "   ",
+      "total": 0
+    },
+    {
+      "hits": [
+        {
+          "docid": 13856,
+          "path": "A/Climate_&_Development_Knowledge_Network",
+          "target": null,
+          "title": "Climate & Development Knowledge Network",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 16103,
+          "path": "A/Climate_Action_Incentive_Payment",
+          "target": null,
+          "title": "Climate Action Incentive Payment",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 232,
+          "path": "A/Climate_Change_Agreement_(UK)",
+          "target": null,
+          "title": "Climate Change Agreement (UK)",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 10846,
+          "path": "A/Climate_Change_Bill_(disambiguation)",
+          "target": null,
+          "title": "Climate Change Bill (disambiguation)",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 8748,
+          "path": "A/Climate_Change_Denial_(book)",
+          "target": null,
+          "title": "Climate Change Denial (book)",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 3634,
+          "path": "A/Climate_Change_Denial_Disorder",
+          "target": null,
+          "title": "Climate Change Denial Disorder",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 13287,
+          "path": "A/Climate_Change_In_Alberta",
+          "target": null,
+          "title": "Climate Change In Alberta",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 8996,
+          "path": "A/Climate_Change_Justice_Party",
+          "target": null,
+          "title": "Climate Change Justice Party",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 2836,
+          "path": "A/Climate_Change_Performance_Index",
+          "target": null,
+          "title": "Climate Change Performance Index",
+          "weight": "4015cde309c8dd6f"
+        },
+        {
+          "docid": 504,
+          "path": "A/Climate_Change_Research_Centre",
+          "target": null,
+          "title": "Climate Change Research Centre",
+          "weight": "4015cde309c8dd6f"
+        }
+      ],
+      "limit": 10,
+      "offset": 1000,
+      "query": "climate",
+      "total": 2903
+    }
+  ]
+}

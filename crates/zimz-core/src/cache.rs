@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Regis Boudinot
 
+use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 
@@ -55,6 +56,52 @@ impl ClusterCache {
 
     pub fn stats(&self) -> (usize, usize) {
         self.inner.lock().map_or((0, 0), |i| (i.map.len(), i.bytes))
+    }
+}
+
+/// How many clusters are remembered as "one blob was already streamed out of it".
+const STREAMED_MEMORY: usize = 64;
+
+/// Clusters from which a single blob was recently decoded without keeping the cluster.
+/// A second read from the same cluster is a sign of locality (a scan, an article and
+/// its neighbours), so that one decodes and caches the whole cluster.
+pub(crate) struct StreamedClusters {
+    recent: Mutex<VecDeque<u32>>,
+}
+
+impl StreamedClusters {
+    pub fn new() -> Self {
+        Self {
+            recent: Mutex::new(VecDeque::with_capacity(STREAMED_MEMORY)),
+        }
+    }
+
+    /// Whether `index` was marked and not yet taken. Taking it forgets it: the caller is
+    /// about to cache the whole cluster.
+    pub fn take(&self, index: u32) -> bool {
+        let Ok(mut recent) = self.recent.lock() else {
+            return false;
+        };
+        match recent.iter().position(|&i| i == index) {
+            Some(pos) => {
+                recent.remove(pos);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn mark(&self, index: u32) {
+        let Ok(mut recent) = self.recent.lock() else {
+            return;
+        };
+        if recent.contains(&index) {
+            return;
+        }
+        if recent.len() == STREAMED_MEMORY {
+            recent.pop_front();
+        }
+        recent.push_back(index);
     }
 }
 

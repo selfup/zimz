@@ -19,13 +19,21 @@ are in `docs/`.
 ## 2. Open items from finished phases
 
 **Performance**
-- Single-word title suggestions on Wikipedia take 75–250 ms against a 20 ms target: every
-  candidate costs two position-list lookups and tie groups need title values. Candidates:
-  skip the phrase checks when a one-word query cannot form a phrase, batch title reads, cap
-  prefixes at two characters in the MCP layer.
-- Early-stop cluster decode: stop decompressing once the requested blob is complete.
-  zimz is 10–20 % slower than libzim on cold item reads (Wikipedia, iFixit) because it
-  decodes the whole ~2 MiB cluster (`docs/bench-vs-python-libzim.md`).
+- Single-word title suggestions on Wikipedia took 75–250 ms against a 20 ms target, because
+  every candidate cost two position-list lookups, each a full descent of the B-tree.
+  Position lookups now reuse the leaf block the cursor is on (`Cursor::seek`), and an
+  exhausted posting list no longer searches the tree to learn that. On the climate fixture
+  "climate" went from 3146 to 318 descents with bit-identical results
+  (`crates/zimz-glass/tests/suggest_work.rs`). To do: time it on Wikipedia and record the
+  numbers. If still over target: read title values through a cached value chunk (deep
+  pagination costs ~2.5 descents per hit) and cap prefixes at two characters in the MCP
+  layer.
+- Early-stop cluster decode is implemented (`read_cluster_blob`: a cold read from the
+  first half of a compressed cluster stops at the end of the blob and caches nothing; a
+  second read from the same cluster, or a blob in the second half, decodes and caches it
+  all). Still to do: re-run `scripts/bench.sh` on Wikipedia and iFixit to confirm that the
+  10–20 % cold-read gap against libzim (`docs/bench-vs-python-libzim.md`) is closed, then
+  update that document.
 - `madvise(RANDOM)` on index regions of large archives.
 
 **Library**
