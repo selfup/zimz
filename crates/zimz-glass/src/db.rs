@@ -95,7 +95,10 @@ impl<'a> GlassDb<'a> {
     pub fn metadata(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let mut k = b"\x00\xc0".to_vec();
         k.extend_from_slice(key.as_bytes());
-        self.cursor(TableKind::PostList).get_exact(&k)
+        Ok(self
+            .cursor(TableKind::PostList)
+            .get_exact(&k)?
+            .map(std::borrow::Cow::into_owned))
     }
 
     pub fn metadata_string(&self, key: &str) -> Result<Option<String>> {
@@ -164,7 +167,10 @@ impl<'a> GlassDb<'a> {
     pub fn docdata(&self, did: u32) -> Result<Option<Vec<u8>>> {
         let mut key = Vec::with_capacity(8);
         push_uint_preserving_sort(&mut key, u64::from(did));
-        self.cursor(TableKind::DocData).get_exact(&key)
+        Ok(self
+            .cursor(TableKind::DocData)
+            .get_exact(&key)?
+            .map(std::borrow::Cow::into_owned))
     }
 
     pub fn docdata_string(&self, did: u32) -> Result<Option<String>> {

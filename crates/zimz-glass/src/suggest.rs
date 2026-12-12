@@ -21,7 +21,7 @@ use unicode_general_category::{GeneralCategory as Cat, get_general_category};
 use crate::analyzer::{Analyzer, is_wordchar};
 use crate::db::GlassDb;
 use crate::pack::{push_string_preserving_sort, push_uint_preserving_sort};
-use crate::position::decode_positions;
+use crate::position::decode_positions_into;
 use crate::postlist::PostList;
 use crate::table::Cursor;
 use crate::version::TableKind;
@@ -131,17 +131,16 @@ impl<'a> Union<'a> {
         self.at_end = false;
         self.docid = did;
         self.wdf = 0;
-        let mut members = Vec::new();
+        self.members.clear();
         while let Some(std::cmp::Reverse((d, i))) = self.heap.peek().copied() {
             if d != did {
                 break;
             }
             self.heap.pop();
             self.wdf = self.wdf.saturating_add(self.lists[i].wdf());
-            members.push(i);
+            // kept out of the heap until advanced
+            self.members.push(i);
         }
-        // keep the members out of the heap until advanced
-        self.members = members;
     }
 }
 
@@ -153,22 +152,26 @@ impl Union<'_> {
         if self.docid >= target {
             return Ok(true);
         }
-        for i in std::mem::take(&mut self.members) {
+        let mut members = std::mem::take(&mut self.members);
+        for i in members.drain(..) {
             if self.lists[i].skip_to(target)? {
                 self.heap
                     .push(std::cmp::Reverse((self.lists[i].docid(), i)));
             }
         }
-        // lists still in the heap may also be below the target
-        let mut rebuilt = BinaryHeap::new();
-        for std::cmp::Reverse((d, i)) in self.heap.drain() {
+        self.members = members;
+        // lists still in the heap may also be below the target; the heap is ordered by
+        // docid, so only the ones at the top need advancing
+        while let Some(std::cmp::Reverse((d, i))) = self.heap.peek().copied() {
             if d >= target {
-                rebuilt.push(std::cmp::Reverse((d, i)));
-            } else if self.lists[i].skip_to(target)? {
-                rebuilt.push(std::cmp::Reverse((self.lists[i].docid(), i)));
+                break;
+            }
+            self.heap.pop();
+            if self.lists[i].skip_to(target)? {
+                self.heap
+                    .push(std::cmp::Reverse((self.lists[i].docid(), i)));
             }
         }
-        self.heap = rebuilt;
         self.settle();
         Ok(!self.at_end)
     }
@@ -247,6 +250,7 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
 /// already on instead of descending from the root each time.
 struct PositionReader<'a> {
     cursor: Cursor<'a>,
+    scratch: Vec<u64>,
     key: Vec<u8>,
     prefix_len: usize,
 }
@@ -258,19 +262,23 @@ impl<'a> PositionReader<'a> {
         let prefix_len = key.len();
         Self {
             cursor: db.cursor(TableKind::Position),
+            scratch: Vec::new(),
             key,
             prefix_len,
         }
     }
 
-    fn get(&mut self, did: u32) -> Result<Option<Vec<u32>>> {
+    /// Decode the positions of the term in `did` into `out` (reusing its capacity);
+    /// `false` when the term has no position list for the document.
+    fn get_into(&mut self, did: u32, out: &mut Vec<u32>) -> Result<bool> {
         crate::work::position_list();
         self.key.truncate(self.prefix_len);
         push_uint_preserving_sort(&mut self.key, u64::from(did));
         if self.cursor.seek(&self.key)? {
-            Ok(Some(decode_positions(&self.cursor.tag()?)?))
+            decode_positions_into(&self.cursor.tag()?, &mut self.scratch, out)?;
+            Ok(true)
         } else {
-            Ok(None)
+            Ok(false)
         }
     }
 }
@@ -376,6 +384,10 @@ pub fn suggest(
         .doc_lengths()?
         .ok_or_else(|| Error::corrupt("title index has no document lengths"))?;
     let mut matches: Vec<Scored> = Vec::new();
+    // per-candidate buffers, reused: wdfs of the phrase words, and their position lists
+    // with the anchor term's list in slot 0
+    let mut wdfs: Vec<u32> = Vec::with_capacity(phrase_lists.len());
+    let mut poslists: Vec<Vec<u32>> = vec![Vec::new(); words.len() + 1];
 
     // candidate stream: intersection of fixed terms and the partial branch (if any)
     let mut cand: Option<u32> = None;
@@ -459,7 +471,7 @@ pub fn suggest(
         // phrase and anchored phrase: all unstemmed words present, in order
         if phrase_possible {
             let mut all = true;
-            let mut wdfs = Vec::with_capacity(phrase_lists.len());
+            wdfs.clear();
             for pl in &mut phrase_lists {
                 if pl.skip_to(did)? && pl.docid() == did {
                     wdfs.push(pl.wdf());
@@ -469,15 +481,11 @@ pub fn suggest(
                 }
             }
             if all {
-                let mut poslists = Vec::with_capacity(words.len() + 1);
                 let mut have_positions = true;
-                for reader in &mut word_positions {
-                    match reader.get(did)? {
-                        Some(p) if !p.is_empty() => poslists.push(p),
-                        _ => {
-                            have_positions = false;
-                            break;
-                        }
+                for (reader, list) in word_positions.iter_mut().zip(&mut poslists[1..]) {
+                    if !reader.get_into(did, list)? || list.is_empty() {
+                        have_positions = false;
+                        break;
                     }
                 }
                 if have_positions {
@@ -486,17 +494,15 @@ pub fn suggest(
                         .zip(&wdfs)
                         .map(|((_, w), &wdf)| doc_part(*w, wdf, len, len_factor))
                         .sum();
-                    if phrase_matches(&poslists, words.len() as u32) {
+                    if phrase_matches(&poslists[1..], words.len() as u32) {
                         weight += phrase_weight;
                         // Anchored phrase requires the same words consecutively right after
                         // ANCHOR_TERM (window = n + 1), which is impossible if phrase failed.
                         if let Some(aw) = anchor_weight
-                            && let Some(anchor_pos) = anchor_positions.get(did)?
+                            && anchor_positions.get_into(did, &mut poslists[0])?
+                            && phrase_matches(&poslists, words.len() as u32 + 1)
                         {
-                            poslists.insert(0, anchor_pos);
-                            if phrase_matches(&poslists, words.len() as u32 + 1) {
-                                weight += phrase_weight + doc_part(aw, 1, len, len_factor);
-                            }
+                            weight += phrase_weight + doc_part(aw, 1, len, len_factor);
                         }
                     }
                 }
