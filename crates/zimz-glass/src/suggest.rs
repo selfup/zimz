@@ -20,7 +20,8 @@ use unicode_general_category::{GeneralCategory as Cat, get_general_category};
 
 use crate::analyzer::{Analyzer, is_wordchar};
 use crate::db::GlassDb;
-use crate::position::{decode_positions, make_key as position_key};
+use crate::pack::{push_string_preserving_sort, push_uint_preserving_sort};
+use crate::position::decode_positions;
 use crate::postlist::PostList;
 use crate::table::Cursor;
 use crate::version::TableKind;
@@ -205,10 +206,11 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
     if n == 0 || poslists[0].is_empty() {
         return false;
     }
+    let window = u64::from(window);
     let mut idx0 = 0usize;
     loop {
-        let base = poslists[0][idx0];
-        let mut pos = base;
+        let base = u64::from(poslists[0][idx0]);
+        let mut pos = poslists[0][idx0];
         let mut i = 0usize;
         let b;
         loop {
@@ -220,13 +222,15 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
                 return false;
             };
             pos = p;
-            let projected = pos.saturating_add((n - i) as u32);
+            let projected = u64::from(pos) + (n - i) as u64;
             if projected - base > window {
                 b = projected;
                 break;
             }
         }
-        let target = b - window;
+        let Ok(target) = u32::try_from(b - window) else {
+            return false;
+        };
         match poslists[0].iter().position(|&p| p >= target) {
             Some(j) if j > idx0 => idx0 = j,
             Some(j) => idx0 = j + 1,
@@ -243,19 +247,26 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
 /// already on instead of descending from the root each time.
 struct PositionReader<'a> {
     cursor: Cursor<'a>,
-    term: Vec<u8>,
+    key: Vec<u8>,
+    prefix_len: usize,
 }
 
 impl<'a> PositionReader<'a> {
     fn new(db: &GlassDb<'a>, term: &str) -> Self {
+        let mut key = Vec::with_capacity(term.len() + 8);
+        push_string_preserving_sort(&mut key, term.as_bytes(), false);
+        let prefix_len = key.len();
         Self {
             cursor: db.cursor(TableKind::Position),
-            term: term.as_bytes().to_vec(),
+            key,
+            prefix_len,
         }
     }
 
     fn get(&mut self, did: u32) -> Result<Option<Vec<u32>>> {
-        if self.cursor.seek(&position_key(&self.term, did))? {
+        self.key.truncate(self.prefix_len);
+        push_uint_preserving_sort(&mut self.key, u64::from(did));
+        if self.cursor.seek(&self.key)? {
             Ok(Some(decode_positions(&self.cursor.tag()?)?))
         } else {
             Ok(None)
@@ -476,15 +487,15 @@ pub fn suggest(
                         .sum();
                     if phrase_matches(&poslists, words.len() as u32) {
                         weight += phrase_weight;
-                    }
-                    if let Some(aw) = anchor_weight
-                        && let Some(anchor_pos) = anchor_positions.get(did)?
-                    {
-                        let mut anchored = Vec::with_capacity(poslists.len() + 1);
-                        anchored.push(anchor_pos);
-                        anchored.extend(poslists.iter().cloned());
-                        if phrase_matches(&anchored, words.len() as u32 + 1) {
-                            weight += phrase_weight + doc_part(aw, 1, len, len_factor);
+                        // Anchored phrase requires the same words consecutively right after
+                        // ANCHOR_TERM (window = n + 1), which is impossible if phrase failed.
+                        if let Some(aw) = anchor_weight
+                            && let Some(anchor_pos) = anchor_positions.get(did)?
+                        {
+                            poslists.insert(0, anchor_pos);
+                            if phrase_matches(&poslists, words.len() as u32 + 1) {
+                                weight += phrase_weight + doc_part(aw, 1, len, len_factor);
+                            }
                         }
                     }
                 }
@@ -575,6 +586,10 @@ mod tests {
             &[vec![max - 2], vec![max - 1], vec![max]],
             3
         ));
+        assert!(
+            !phrase_matches(&[vec![max - 2], vec![max - 1], vec![max]], 2),
+            "3 words cannot fit in a window of 2 even near u32::MAX"
+        );
         assert!(!phrase_matches(&[vec![0], vec![max]], 2));
         assert!(!phrase_matches(&[vec![max], vec![max]], 2), "same position");
     }

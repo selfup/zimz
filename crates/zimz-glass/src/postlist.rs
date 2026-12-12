@@ -249,9 +249,7 @@ impl<'a> PostList<'a> {
     }
 
     fn move_to_chunk_containing(&mut self, desired: u32) -> Result<()> {
-        let _ = self
-            .cursor
-            .find_entry(&make_key(&self.term, Some(desired)))?;
+        let _ = self.cursor.seek(&make_key(&self.term, Some(desired)))?;
         let key = if self.cursor.after_end() {
             None
         } else {

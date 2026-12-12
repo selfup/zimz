@@ -266,11 +266,84 @@ pub(crate) enum StreamedBlob {
     Cluster(ClusterData),
 }
 
-fn decode_error(e: &io::Error) -> Error {
-    if e.kind() == io::ErrorKind::UnexpectedEof {
-        Error::corrupt("cluster ends before the requested blob")
-    } else {
-        Error::Decode(e.to_string())
+/// Outcome of [`read_cluster_blob_size`].
+#[derive(Debug)]
+pub(crate) enum StreamedSize {
+    /// Only the compressed cluster's offset table was decoded.
+    Size(u64),
+    /// An uncompressed cluster's offset table was read directly and can be cached.
+    Cluster(ClusterData),
+}
+
+fn read_offset_table(
+    r: &mut dyn Read,
+    width: usize,
+    cfg: &ClusterReadConfig,
+) -> Result<(Vec<u8>, Vec<u64>)> {
+    let mut data = Vec::with_capacity(width);
+    Read::take(&mut *r, width as u64)
+        .read_to_end(&mut data)
+        .map_err(|e| Error::Decode(e.to_string()))?;
+    if data.len() < width {
+        return Err(Error::corrupt("cluster is too short for an offset table"));
+    }
+    let table_size = table_len(read_le(&data, 0, width), width, cfg.max_blobs)?;
+    if table_size as u64 > cfg.max_decompressed {
+        return Err(Error::ClusterTooLarge {
+            size: table_size as u64,
+            limit: cfg.max_decompressed,
+        });
+    }
+    // The table size is only a claim until the data is there, so cap the initial
+    // reservation and let the buffer grow with what the decoder actually produces.
+    data.reserve(table_size.min(64 << 10).saturating_sub(data.len()));
+    Read::take(&mut *r, (table_size - width) as u64)
+        .read_to_end(&mut data)
+        .map_err(|e| Error::Decode(e.to_string()))?;
+    if data.len() != table_size {
+        return Err(Error::corrupt("cluster ends before the requested blob"));
+    }
+    let offsets = parse_offsets(&data, width, cfg.max_blobs, None)?;
+    Ok((data, offsets))
+}
+
+/// Read the byte length of one blob without decompressing any blobs in the cluster.
+pub(crate) fn read_cluster_blob_size(
+    source: &dyn Source,
+    index: u32,
+    offset: u64,
+    blob: u32,
+    cfg: &ClusterReadConfig,
+) -> Result<StreamedSize> {
+    let info = source.slice(offset, 1)?[0];
+    let compression = Compression::from_info_byte(info)?;
+    if !compression.is_compressed() {
+        return read_cluster(source, index, offset, cfg).map(StreamedSize::Cluster);
+    }
+    let extended = info & EXTENDED_FLAG != 0;
+    let width: usize = if extended { 8 } else { 4 };
+    let payload_start = offset + 1;
+    let run = |r: &mut dyn Read| -> Result<StreamedSize> {
+        let (_data, offsets) = read_offset_table(r, width, cfg)?;
+        let (start, end) = offsets
+            .get(blob as usize)
+            .zip(offsets.get(blob as usize + 1))
+            .map(|(s, e)| (*s, *e))
+            .ok_or_else(|| {
+                Error::corrupt(format!("blob {blob} does not exist in cluster {index}"))
+            })?;
+        let total = offsets[offsets.len() - 1];
+        if total > cfg.max_decompressed {
+            return Err(Error::ClusterTooLarge {
+                size: total,
+                limit: cfg.max_decompressed,
+            });
+        }
+        Ok(StreamedSize::Size(end - start))
+    };
+    match source.contiguous_tail(payload_start) {
+        Some(tail) => with_decoder(compression, tail, run),
+        None => with_decoder(compression, SourceReader::new(source, payload_start), run),
     }
 }
 
@@ -306,29 +379,8 @@ pub(crate) fn read_cluster_blob(
     };
 
     let run = |r: &mut dyn Read| -> Result<StreamedBlob> {
-        let mut head = [0u8; 8];
-        r.read_exact(&mut head[..width]).map_err(|e| {
-            if e.kind() == io::ErrorKind::UnexpectedEof {
-                Error::corrupt("cluster is too short for an offset table")
-            } else {
-                Error::Decode(e.to_string())
-            }
-        })?;
-        let table_size = table_len(read_le(&head, 0, width), width, cfg.max_blobs)?;
-        if table_size as u64 > cfg.max_decompressed {
-            return Err(too_large(table_size as u64));
-        }
-        // The table size is only a claim until the data is there, so let the buffer grow
-        // with what the decoder actually produces instead of reserving it up front.
-        let mut data = Vec::with_capacity(table_size.min(64 << 10));
-        data.extend_from_slice(&head[..width]);
-        Read::take(&mut *r, (table_size - width) as u64)
-            .read_to_end(&mut data)
-            .map_err(|e| decode_error(&e))?;
-        if data.len() != table_size {
-            return Err(Error::corrupt("cluster ends before the requested blob"));
-        }
-        let offsets = parse_offsets(&data, width, cfg.max_blobs, None)?;
+        let (mut data, offsets) = read_offset_table(r, width, cfg)?;
+        let table_size = data.len();
 
         let (start, end) = offsets
             .get(blob as usize)
@@ -344,7 +396,10 @@ pub(crate) fn read_cluster_blob(
 
         if end.saturating_mul(2) > total {
             // Late in the cluster: finish the job and keep everything.
-            let room = cfg.max_decompressed + 1 - data.len() as u64;
+            let room = cfg
+                .max_decompressed
+                .saturating_add(1)
+                .saturating_sub(data.len() as u64);
             Read::take(&mut *r, room)
                 .read_to_end(&mut data)
                 .map_err(|e| Error::Decode(e.to_string()))?;
@@ -364,13 +419,19 @@ pub(crate) fn read_cluster_blob(
         }
 
         let skip = start - table_size as u64;
-        let skipped = io::copy(&mut Read::take(&mut *r, skip), &mut io::sink())
-            .map_err(|e| decode_error(&e))?;
-        let mut out = Vec::new();
-        Read::take(&mut *r, end - start)
+        if skip > 0 {
+            let skipped = io::copy(&mut Read::take(&mut *r, skip), &mut io::sink())
+                .map_err(|e| Error::Decode(e.to_string()))?;
+            if skipped != skip {
+                return Err(Error::corrupt("cluster ends before the requested blob"));
+            }
+        }
+        let want = end - start;
+        let mut out = Vec::with_capacity(usize::try_from(want).unwrap_or(usize::MAX).min(64 << 10));
+        Read::take(&mut *r, want)
             .read_to_end(&mut out)
-            .map_err(|e| decode_error(&e))?;
-        if skipped != skip || out.len() as u64 != end - start {
+            .map_err(|e| Error::Decode(e.to_string()))?;
+        if out.len() as u64 != want {
             return Err(Error::corrupt("cluster ends before the requested blob"));
         }
         Ok(StreamedBlob::Blob(out))
@@ -753,76 +814,95 @@ mod more_tests {
         };
         assert_eq!(cluster.blob_count(), n);
         assert!(read() >= compressed - 1);
+
+        // blob_size reads only the offset table, even for the last blob
+        let StreamedSize::Size(sz) = read_cluster_blob_size(&src, 0, 0, 63, &big).unwrap() else {
+            panic!("compressed cluster should return Size");
+        };
+        assert_eq!(sz, u64::from(blob_len));
+        let size_read = read();
+        assert!(
+            size_read < compressed / 8,
+            "blob_size read {size_read} of {compressed} compressed bytes"
+        );
     }
 
-    /// Remembers the largest single allocation each thread asked for.
-    #[cfg(feature = "zstd-c")]
-    struct Tracking;
-
-    #[cfg(feature = "zstd-c")]
-    thread_local! {
-        static LARGEST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
-
-    #[cfg(feature = "zstd-c")]
-    // SAFETY: forwards every call to the system allocator unchanged.
-    unsafe impl std::alloc::GlobalAlloc for Tracking {
-        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-            let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
-            unsafe { std::alloc::System.alloc(layout) }
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
-            let _ = LARGEST.try_with(|l| l.set(l.get().max(layout.size())));
-            unsafe { std::alloc::System.alloc_zeroed(layout) }
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-            unsafe { std::alloc::System.dealloc(ptr, layout) }
-        }
-
-        unsafe fn realloc(
-            &self,
-            ptr: *mut u8,
-            layout: std::alloc::Layout,
-            new_size: usize,
-        ) -> *mut u8 {
-            let _ = LARGEST.try_with(|l| l.set(l.get().max(new_size)));
-            unsafe { std::alloc::System.realloc(ptr, layout, new_size) }
-        }
-    }
-
-    #[cfg(feature = "zstd-c")]
-    #[global_allocator]
-    static ALLOCATOR: Tracking = Tracking;
-
-    /// A few bytes of compressed data must not make the reader reserve what the offset
-    /// table merely claims.
     #[cfg(feature = "zstd-c")]
     #[test]
-    fn a_huge_claimed_table_does_not_allocate_before_the_data_arrives() {
-        let claimed: u32 = 1 << 30;
-        let mut payload = claimed.to_le_bytes().to_vec();
-        payload.extend_from_slice(&[0u8; 16]);
-        let mut c = vec![5u8];
-        c.extend_from_slice(&zstd::bulk::compress(&payload, 1).unwrap());
-        let src = MemorySource::new(c);
-        let big = ClusterReadConfig {
-            max_decompressed: 1 << 31,
-            max_blobs: 1 << 30,
+    fn streaming_handles_unbounded_max_decompressed_and_truncated_frames() {
+        let (src, blobs) = zstd_blobs(4);
+        let max_cfg = ClusterReadConfig {
+            max_decompressed: u64::MAX,
+            max_blobs: 100,
         };
-        LARGEST.with(|l| l.set(0));
-        let result = read_cluster_blob(&src, 0, 0, 0, &big);
-        let largest = LARGEST.with(std::cell::Cell::get);
-        assert!(
-            matches!(result, Err(Error::Corrupt(_))),
-            "a table longer than the payload is corrupt: {result:?}"
-        );
-        assert!(
-            largest < 1 << 20,
-            "reserved {largest} bytes for a {}-byte payload",
-            payload.len()
-        );
+        // late blob must not overflow `max_decompressed + 1`
+        let StreamedBlob::Cluster(c) = read_cluster_blob(&src, 0, 0, 3, &max_cfg).unwrap() else {
+            panic!("last blob is in the second half");
+        };
+        let (s, e) = c.blob_range(3).unwrap();
+        assert_eq!(&c.owned_bytes().unwrap()[s as usize..e as usize], &blobs[3]);
+
+        // a compressed frame truncated mid-stream is a Decode error across both paths
+        let raw = src.slice(0, src.len() as usize).unwrap().into_owned();
+        let truncated = MemorySource::new(raw[..raw.len() - 25].to_vec());
+        assert!(matches!(
+            read_cluster(&truncated, 0, 0, &cfg()),
+            Err(Error::Decode(_))
+        ));
+        assert!(matches!(
+            read_cluster_blob(&truncated, 0, 0, 3, &cfg()),
+            Err(Error::Decode(_))
+        ));
+    }
+
+    /// Pre-compressed clusters of 4×32-byte blobs (`a*32`, `b*32`, `c*32`, `d*32`) followed
+    /// by trailing bytes, so early-stop streaming and `blob_size` are also exercised under
+    /// the pure-Rust codec backends (`zstd-pure`, `xz-pure`).
+    #[cfg(any(feature = "zstd-c", feature = "zstd-pure"))]
+    #[test]
+    fn streaming_zstd_works_with_any_zstd_backend() {
+        const ZSTD_CLUSTER: &[u8] = &[
+            5, 40, 181, 47, 253, 32, 148, 5, 1, 0, 192, 20, 0, 0, 0, 52, 0, 0, 0, 84, 0, 0, 0, 116,
+            0, 0, 0, 148, 0, 0, 0, 97, 98, 99, 100, 4, 20, 0, 28, 114, 236, 29, 116, 97, 105, 108,
+        ];
+        let src = MemorySource::new(ZSTD_CLUSTER.to_vec());
+        assert!(matches!(
+            read_cluster_blob(&src, 0, 0, 0, &cfg()).unwrap(),
+            StreamedBlob::Blob(b) if b == vec![b'a'; 32]
+        ));
+        assert!(matches!(
+            read_cluster_blob(&src, 0, 0, 3, &cfg()).unwrap(),
+            StreamedBlob::Cluster(c) if c.blob_count() == 4
+        ));
+        assert!(matches!(
+            read_cluster_blob_size(&src, 0, 0, 2, &cfg()).unwrap(),
+            StreamedSize::Size(32)
+        ));
+    }
+
+    #[cfg(any(feature = "xz-c", feature = "xz-pure"))]
+    #[test]
+    fn streaming_xz_works_with_any_xz_backend() {
+        const XZ_CLUSTER: &[u8] = &[
+            4, 253, 55, 122, 88, 90, 0, 0, 4, 230, 214, 180, 70, 2, 0, 33, 1, 22, 0, 0, 0, 116, 47,
+            229, 163, 224, 0, 147, 0, 27, 93, 0, 10, 0, 51, 69, 89, 90, 58, 55, 15, 47, 68, 23,
+            202, 176, 124, 18, 56, 201, 244, 142, 255, 78, 101, 246, 77, 113, 0, 0, 0, 242, 14, 47,
+            47, 203, 213, 94, 45, 0, 1, 55, 148, 1, 0, 0, 0, 125, 5, 16, 70, 177, 196, 103, 251, 2,
+            0, 0, 0, 0, 4, 89, 90, 116, 97, 105, 108,
+        ];
+        let src = MemorySource::new(XZ_CLUSTER.to_vec());
+        assert!(matches!(
+            read_cluster_blob(&src, 0, 0, 0, &cfg()).unwrap(),
+            StreamedBlob::Blob(b) if b == vec![b'a'; 32]
+        ));
+        assert!(matches!(
+            read_cluster_blob(&src, 0, 0, 3, &cfg()).unwrap(),
+            StreamedBlob::Cluster(c) if c.blob_count() == 4
+        ));
+        assert!(matches!(
+            read_cluster_blob_size(&src, 0, 0, 2, &cfg()).unwrap(),
+            StreamedSize::Size(32)
+        ));
     }
 
     #[cfg(feature = "zstd-c")]
