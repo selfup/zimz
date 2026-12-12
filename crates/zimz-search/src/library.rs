@@ -14,7 +14,7 @@ use lru::LruCache;
 use percent_encoding::percent_decode_str;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use zimz_core::{Archive, Dirent, OpenConfig};
+use zimz_core::{Archive, ClusterPool, Dirent, OpenConfig};
 use zimz_extract::{Adapter, Document};
 use zimz_glass::{Analyzer, GlassDb};
 
@@ -30,7 +30,8 @@ pub struct LibraryConfig {
     pub files: Vec<PathBuf>,
     /// Descend into subdirectories.
     pub recursive: bool,
-    /// Total byte budget for decoded clusters, shared evenly across archives.
+    /// Total byte budget for decoded clusters, one pool shared by every archive: a busy
+    /// archive may use what the idle ones are not.
     pub cluster_cache_bytes: usize,
     /// Byte budget for extracted documents (Markdown + text), shared by all archives.
     pub extract_cache_bytes: usize,
@@ -112,10 +113,10 @@ impl std::fmt::Debug for Slot {
 }
 
 impl Slot {
-    fn open(file: &Path, cluster_cache_bytes: usize) -> Result<Self> {
+    fn open(file: &Path, pool: &ClusterPool) -> Result<Self> {
         let t0 = Instant::now();
         let config = OpenConfig {
-            cluster_cache_bytes,
+            cluster_pool: Some(pool.clone()),
             ..OpenConfig::default()
         };
         let archive = Archive::open_with(file, config)?;
@@ -432,6 +433,7 @@ pub struct Library {
     by_name: HashMap<String, usize>,
     failures: Vec<ScanFailure>,
     extract_cache: ExtractCache,
+    cluster_pool: ClusterPool,
     config: LibraryConfig,
     scan_time: Duration,
 }
@@ -500,14 +502,10 @@ impl Library {
         let mut files = discover_files(&config.dirs, config.recursive)?;
         files.extend(config.files.iter().cloned());
         files.dedup();
-        let per_archive = if files.is_empty() {
-            config.cluster_cache_bytes
-        } else {
-            (config.cluster_cache_bytes / files.len()).clamp(4 << 20, 256 << 20)
-        };
+        let pool = ClusterPool::new(config.cluster_cache_bytes);
         let opened: Vec<(PathBuf, Result<Slot>)> = files
             .par_iter()
-            .map(|f| (f.clone(), Slot::open(f, per_archive)))
+            .map(|f| (f.clone(), Slot::open(f, &pool)))
             .collect();
         let mut slots = Vec::with_capacity(opened.len());
         let mut failures = Vec::new();
@@ -536,6 +534,7 @@ impl Library {
             by_name,
             failures,
             extract_cache: ExtractCache::new(config.extract_cache_bytes),
+            cluster_pool: pool,
             config,
             scan_time: t0.elapsed(),
         })
@@ -758,6 +757,11 @@ impl Library {
 
     pub fn extract_cache_stats(&self) -> ExtractCacheStats {
         self.extract_cache.stats()
+    }
+
+    /// The decoded-cluster cache shared by every archive of the library.
+    pub fn cluster_pool(&self) -> &ClusterPool {
+        &self.cluster_pool
     }
 }
 

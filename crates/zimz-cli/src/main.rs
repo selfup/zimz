@@ -164,6 +164,10 @@ enum Cmd {
         /// Browser origins allowed to call the HTTP endpoint (repeatable)
         #[arg(long = "allowed-origin", value_name = "ORIGIN")]
         allowed_origins: Vec<String>,
+        /// Tool calls to run at once; more wait their turn (default: one per CPU core).
+        /// Bounds memory under load: each running call may decode a cluster.
+        #[arg(long, value_name = "N")]
+        max_concurrent_calls: Option<std::num::NonZeroUsize>,
     },
     /// Write an embedded Xapian index blob to a file
     DumpIndex {
@@ -188,7 +192,7 @@ struct LibraryArgs {
     /// Do not descend into subdirectories
     #[arg(long)]
     no_recursive: bool,
-    /// Total budget for decoded clusters, shared across archives
+    /// Total budget for decoded clusters; one pool for all archives
     #[arg(long, default_value_t = 256, value_name = "MB")]
     cluster_cache_mb: usize,
     /// Budget for extracted articles (Markdown + text)
@@ -336,6 +340,7 @@ fn run() -> anyhow::Result<()> {
             token,
             allowed_hosts,
             allowed_origins,
+            max_concurrent_calls,
         } => {
             let opts = http.map(|bind| zimz_mcp::HttpOptions {
                 bind,
@@ -344,7 +349,7 @@ fn run() -> anyhow::Result<()> {
                 allowed_origins,
                 ..zimz_mcp::HttpOptions::default()
             });
-            mcp_cmd(&lib, opts.as_ref())
+            mcp_cmd(&lib, opts.as_ref(), max_concurrent_calls)
         }
         Cmd::Extract {
             zim,
@@ -817,12 +822,17 @@ fn suggest_any(
     }
 }
 
-fn mcp_cmd(lib: &LibraryArgs, http: Option<&zimz_mcp::HttpOptions>) -> anyhow::Result<()> {
+fn mcp_cmd(
+    lib: &LibraryArgs,
+    http: Option<&zimz_mcp::HttpOptions>,
+    max_concurrent_calls: Option<std::num::NonZeroUsize>,
+) -> anyhow::Result<()> {
+    let max_concurrent_calls = max_concurrent_calls.map(std::num::NonZeroUsize::get);
     zimz_mcp::init_logging();
     let library = lib.open()?;
     match http {
-        Some(opts) => zimz_mcp::run_http(library, opts),
-        None => zimz_mcp::run_stdio(library),
+        Some(opts) => zimz_mcp::run_http(library, opts, max_concurrent_calls),
+        None => zimz_mcp::run_stdio(library, max_concurrent_calls),
     }
     .map_err(|e| anyhow::anyhow!("{e}"))
 }

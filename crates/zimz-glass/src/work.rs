@@ -23,6 +23,8 @@ pub struct Work {
     pub seeks: u64,
     /// `seek` calls answered inside the leaf block the cursor was already on.
     pub seeks_in_leaf: u64,
+    /// Key comparisons made while searching blocks.
+    pub compares: u64,
     /// B-tree blocks read and validated.
     pub blocks: u64,
     /// Items stepped over with `next`.
@@ -41,6 +43,7 @@ impl Work {
             descents: self.descents.wrapping_sub(earlier.descents),
             seeks: self.seeks.wrapping_sub(earlier.seeks),
             seeks_in_leaf: self.seeks_in_leaf.wrapping_sub(earlier.seeks_in_leaf),
+            compares: self.compares.wrapping_sub(earlier.compares),
             blocks: self.blocks.wrapping_sub(earlier.blocks),
             steps: self.steps.wrapping_sub(earlier.steps),
             chunks: self.chunks.wrapping_sub(earlier.chunks),
@@ -61,6 +64,7 @@ counters!(
     DESCENTS,
     SEEKS,
     SEEKS_IN_LEAF,
+    COMPARES,
     BLOCKS,
     STEPS,
     CHUNKS,
@@ -83,6 +87,10 @@ pub(crate) fn seek() {
 #[inline]
 pub(crate) fn seek_in_leaf() {
     bump(&SEEKS_IN_LEAF);
+}
+#[inline]
+pub(crate) fn compare() {
+    bump(&COMPARES);
 }
 #[inline]
 pub(crate) fn block() {
@@ -108,6 +116,7 @@ pub fn now() -> Work {
         descents: DESCENTS.with(Cell::get),
         seeks: SEEKS.with(Cell::get),
         seeks_in_leaf: SEEKS_IN_LEAF.with(Cell::get),
+        compares: COMPARES.with(Cell::get),
         blocks: BLOCKS.with(Cell::get),
         steps: STEPS.with(Cell::get),
         chunks: CHUNKS.with(Cell::get),

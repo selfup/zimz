@@ -37,11 +37,18 @@ pub fn init_logging() {
 
 /// Serve `library` over streamable HTTP until Ctrl-C. Full archive verification is
 /// disabled on this transport (it reads whole archives on request).
-pub fn run_http(library: Library, opts: &HttpOptions) -> Result<(), BoxError> {
+///
+/// `max_concurrent_calls` caps tool calls running at once (default: one per CPU core).
+pub fn run_http(
+    library: Library,
+    opts: &HttpOptions,
+    max_concurrent_calls: Option<usize>,
+) -> Result<(), BoxError> {
     let server = ZimServer::with_options(
         Arc::new(library),
         ServerOptions {
             allow_full_verify: false,
+            ..server_options(max_concurrent_calls)
         },
     );
     tracing::info!(
@@ -52,13 +59,24 @@ pub fn run_http(library: Library, opts: &HttpOptions) -> Result<(), BoxError> {
     http::run(server, opts)
 }
 
+fn server_options(max_concurrent_calls: Option<usize>) -> ServerOptions {
+    let defaults = ServerOptions::default();
+    ServerOptions {
+        max_concurrent_calls: max_concurrent_calls.unwrap_or(defaults.max_concurrent_calls),
+        ..defaults
+    }
+}
+
 /// Serve `library` on stdin/stdout until the client disconnects.
-pub fn run_stdio(library: Library) -> Result<(), BoxError> {
+///
+/// `max_concurrent_calls` caps tool calls running at once (default: one per CPU core).
+pub fn run_stdio(library: Library, max_concurrent_calls: Option<usize>) -> Result<(), BoxError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let server = ZimServer::new(Arc::new(library));
+        let server =
+            ZimServer::with_options(Arc::new(library), server_options(max_concurrent_calls));
         tracing::info!(
             archives = server.library().len(),
             failures = server.library().failures().len(),

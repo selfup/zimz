@@ -155,6 +155,7 @@ fn work_json(w: Work) -> Value {
         "descents": w.descents,
         "seeks": w.seeks,
         "seeks_in_leaf": w.seeks_in_leaf,
+        "compares": w.compares,
         "blocks": w.blocks,
         "steps": w.steps,
         "chunks": w.chunks,
@@ -171,6 +172,7 @@ fn work_from_json(v: &Value) -> Work {
         descents: n("descents"),
         seeks: n("seeks"),
         seeks_in_leaf: n("seeks_in_leaf"),
+        compares: n("compares"),
         blocks: n("blocks"),
         steps: n("steps"),
         chunks: n("chunks"),
@@ -178,11 +180,12 @@ fn work_from_json(v: &Value) -> Work {
     }
 }
 
-fn fields(w: Work) -> [(&'static str, u64); 7] {
+fn fields(w: Work) -> [(&'static str, u64); 8] {
     [
         ("descents", w.descents),
         ("seeks", w.seeks),
         ("seeks_in_leaf", w.seeks_in_leaf),
+        ("compares", w.compares),
         ("blocks", w.blocks),
         ("steps", w.steps),
         ("chunks", w.chunks),

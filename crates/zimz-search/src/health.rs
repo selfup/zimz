@@ -80,10 +80,21 @@ pub struct ArchiveHealth {
     pub dirent_cache: CacheStats,
 }
 
+/// The decoded-cluster cache all archives share.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClusterPoolStats {
+    pub budget_bytes: usize,
+    pub bytes: usize,
+    pub clusters: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HealthResponse {
     pub archives: Vec<ArchiveHealth>,
+    /// Cluster cache shared by every archive; per-archive shares are on each archive.
+    pub cluster_pool: ClusterPoolStats,
     /// Files that failed to open during the scan.
     pub failures: Vec<ScanFailure>,
     pub extract_cache: ExtractCacheStats,
@@ -169,8 +180,14 @@ impl Library {
                 },
             });
         }
+        let pool = self.cluster_pool();
         Ok(HealthResponse {
             archives,
+            cluster_pool: ClusterPoolStats {
+                budget_bytes: pool.budget(),
+                bytes: pool.bytes(),
+                clusters: pool.len(),
+            },
             failures: self.failures().to_vec(),
             extract_cache: self.extract_cache_stats(),
             scan_ms: self.scan_time().as_secs_f64() * 1000.0,

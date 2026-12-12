@@ -91,12 +91,20 @@ pub struct ServerOptions {
     /// Allow `archive_health` with `verify: full` (reads whole archives; minutes on
     /// Wikipedia). On by default for stdio, off for HTTP.
     pub allow_full_verify: bool,
+    /// Tool calls that may run at once; the rest wait their turn. Every running call can
+    /// decode a cluster (megabytes) and the cluster cache is only one part of the memory
+    /// in use, so unbounded concurrency means unbounded memory under load. Defaults to
+    /// the number of CPU cores (at least 2): calls are CPU and I/O bound, so more of them
+    /// at once would only compete.
+    pub max_concurrent_calls: usize,
 }
 
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
             allow_full_verify: true,
+            max_concurrent_calls: std::thread::available_parallelism()
+                .map_or(4, |n| n.get().max(2)),
         }
     }
 }
@@ -106,6 +114,8 @@ impl Default for ServerOptions {
 pub struct ZimServer {
     library: Arc<Library>,
     options: ServerOptions,
+    /// Admission control for tool calls; shared by clones (one per HTTP session).
+    slots: Arc<tokio::sync::Semaphore>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -236,6 +246,9 @@ impl ZimServer {
     pub fn with_options(library: Arc<Library>, options: ServerOptions) -> Self {
         Self {
             library,
+            slots: Arc::new(tokio::sync::Semaphore::new(
+                options.max_concurrent_calls.max(1),
+            )),
             options,
             tool_router: Self::tool_router(),
         }
@@ -249,15 +262,24 @@ impl ZimServer {
         &self.library
     }
 
-    /// Library calls block on I/O and decompression; keep them off the async runtime.
+    /// Library calls block on I/O and decompression; keep them off the async runtime, and
+    /// let at most [`ServerOptions::max_concurrent_calls`] run at once.
     async fn blocking<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Library) -> T + Send + 'static,
     ) -> Result<T, McpError> {
+        let permit =
+            self.slots.clone().acquire_owned().await.map_err(|e| {
+                McpError::internal_error(format!("server is shutting down: {e}"), None)
+            })?;
         let library = self.library.clone();
-        tokio::task::spawn_blocking(move || f(&library))
-            .await
-            .map_err(|e| McpError::internal_error(format!("worker failed: {e}"), None))
+        tokio::task::spawn_blocking(move || {
+            let out = f(&library);
+            drop(permit);
+            out
+        })
+        .await
+        .map_err(|e| McpError::internal_error(format!("worker failed: {e}"), None))
     }
 
     fn list_archives_response(library: &Library, p: &ListArchivesParams) -> ListArchivesResponse {
@@ -589,5 +611,58 @@ impl ServerHandler for ZimServer {
             .await?
             .map_err(|e| not_found(format!("{uri}: {e}")))?;
         Ok(ReadResourceResult::new(vec![contents]).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use zimz_search::LibraryConfig;
+
+    use super::*;
+
+    /// However many calls arrive at once, only `max_concurrent_calls` run; the rest wait
+    /// and still complete.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn tool_calls_run_at_most_max_concurrent_at_once() {
+        let library = Library::scan(LibraryConfig::default()).unwrap();
+        let server = ZimServer::with_options(
+            Arc::new(library),
+            ServerOptions {
+                max_concurrent_calls: 2,
+                ..ServerOptions::default()
+            },
+        );
+        let (running, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let mut calls = tokio::task::JoinSet::new();
+        for i in 0..10 {
+            let (server, running, peak) = (server.clone(), running.clone(), peak.clone());
+            calls.spawn(async move {
+                server
+                    .blocking(move |_| {
+                        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                        peak.fetch_max(now, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(30));
+                        running.fetch_sub(1, Ordering::SeqCst);
+                        i
+                    })
+                    .await
+                    .unwrap()
+            });
+        }
+        let mut done = Vec::new();
+        while let Some(i) = calls.join_next().await {
+            done.push(i.unwrap());
+        }
+        done.sort_unstable();
+        assert_eq!(done, (0..10).collect::<Vec<_>>());
+        assert_eq!(peak.load(Ordering::SeqCst), 2, "two at a time, no more");
+    }
+
+    #[test]
+    fn the_default_limit_is_at_least_two() {
+        assert!(ServerOptions::default().max_concurrent_calls >= 2);
     }
 }

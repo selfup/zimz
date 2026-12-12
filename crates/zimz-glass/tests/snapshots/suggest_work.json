@@ -2,6 +2,7 @@
   "noTitleListingV0 \"   \" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -11,6 +12,7 @@
   "noTitleListingV0 \"\" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -20,6 +22,7 @@
   "noTitleListingV0 \"CLIMATE CH\" 0+10": {
     "blocks": 802,
     "chunks": 64,
+    "compares": 1286,
     "descents": 115,
     "position_lists": 0,
     "seeks": 3,
@@ -29,6 +32,7 @@
   "noTitleListingV0 \"Climate\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -38,6 +42,7 @@
   "noTitleListingV0 \"a\" 0+10": {
     "blocks": 2281,
     "chunks": 108,
+    "compares": 2195,
     "descents": 151,
     "position_lists": 72,
     "seeks": 75,
@@ -47,6 +52,7 @@
   "noTitleListingV0 \"c\" 0+10": {
     "blocks": 2502,
     "chunks": 108,
+    "compares": 1982,
     "descents": 146,
     "position_lists": 34,
     "seeks": 37,
@@ -56,6 +62,7 @@
   "noTitleListingV0 \"ca\" 0+10": {
     "blocks": 987,
     "chunks": 67,
+    "compares": 1601,
     "descents": 147,
     "position_lists": 0,
     "seeks": 3,
@@ -65,6 +72,7 @@
   "noTitleListingV0 \"carbon\" 0+10": {
     "blocks": 1013,
     "chunks": 12,
+    "compares": 1873,
     "descents": 66,
     "position_lists": 234,
     "seeks": 237,
@@ -74,6 +82,7 @@
   "noTitleListingV0 \"carbon\" 5+5": {
     "blocks": 1013,
     "chunks": 12,
+    "compares": 1873,
     "descents": 66,
     "position_lists": 234,
     "seeks": 237,
@@ -83,6 +92,7 @@
   "noTitleListingV0 \"climate ch\" 0+10": {
     "blocks": 802,
     "chunks": 64,
+    "compares": 1286,
     "descents": 115,
     "position_lists": 0,
     "seeks": 3,
@@ -92,6 +102,7 @@
   "noTitleListingV0 \"climate change in \" 0+10": {
     "blocks": 2551,
     "chunks": 14,
+    "compares": 3615,
     "descents": 154,
     "position_lists": 608,
     "seeks": 611,
@@ -101,6 +112,7 @@
   "noTitleListingV0 \"climate change in\" 0+10": {
     "blocks": 3230,
     "chunks": 89,
+    "compares": 4632,
     "descents": 230,
     "position_lists": 608,
     "seeks": 611,
@@ -110,6 +122,7 @@
   "noTitleListingV0 \"climate change\" 0+10": {
     "blocks": 3467,
     "chunks": 13,
+    "compares": 5036,
     "descents": 66,
     "position_lists": 1060,
     "seeks": 1063,
@@ -119,6 +132,7 @@
   "noTitleListingV0 \"climate xyzzy\" 0+10": {
     "blocks": 12,
     "chunks": 1,
+    "compares": 37,
     "descents": 3,
     "position_lists": 0,
     "seeks": 0,
@@ -128,6 +142,7 @@
   "noTitleListingV0 \"climate\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -137,6 +152,7 @@
   "noTitleListingV0 \"climate\" 1000+10": {
     "blocks": 13758,
     "chunks": 11,
+    "compares": 24070,
     "descents": 2053,
     "position_lists": 1340,
     "seeks": 1343,
@@ -146,6 +162,7 @@
   "noTitleListingV0 \"climàte\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -155,6 +172,7 @@
   "noTitleListingV0 \"coral\" 0+10": {
     "blocks": 157,
     "chunks": 8,
+    "compares": 341,
     "descents": 29,
     "position_lists": 10,
     "seeks": 12,
@@ -164,6 +182,7 @@
   "noTitleListingV0 \"effects of\" 0+10": {
     "blocks": 454,
     "chunks": 19,
+    "compares": 941,
     "descents": 61,
     "position_lists": 54,
     "seeks": 57,
@@ -173,6 +192,7 @@
   "noTitleListingV0 \"el ni\" 0+10": {
     "blocks": 294,
     "chunks": 29,
+    "compares": 506,
     "descents": 41,
     "position_lists": 0,
     "seeks": 2,
@@ -182,6 +202,7 @@
   "noTitleListingV0 \"glacier\" 0+10": {
     "blocks": 180,
     "chunks": 9,
+    "compares": 384,
     "descents": 33,
     "position_lists": 10,
     "seeks": 12,
@@ -191,6 +212,7 @@
   "noTitleListingV0 \"global w\" 0+10": {
     "blocks": 1179,
     "chunks": 111,
+    "compares": 1775,
     "descents": 142,
     "position_lists": 0,
     "seeks": 3,
@@ -200,6 +222,7 @@
   "noTitleListingV0 \"green\" 0+10": {
     "blocks": 623,
     "chunks": 15,
+    "compares": 1142,
     "descents": 62,
     "position_lists": 108,
     "seeks": 111,
@@ -209,6 +232,7 @@
   "noTitleListingV0 \"ice\" 0+10": {
     "blocks": 432,
     "chunks": 11,
+    "compares": 859,
     "descents": 58,
     "position_lists": 54,
     "seeks": 57,
@@ -218,6 +242,7 @@
   "noTitleListingV0 \"list of\" 0+10": {
     "blocks": 573,
     "chunks": 19,
+    "compares": 1077,
     "descents": 62,
     "position_lists": 93,
     "seeks": 96,
@@ -227,6 +252,7 @@
   "noTitleListingV0 \"of\" 0+10": {
     "blocks": 2193,
     "chunks": 16,
+    "compares": 3689,
     "descents": 84,
     "position_lists": 594,
     "seeks": 597,
@@ -236,6 +262,7 @@
   "noTitleListingV0 \"paris\" 0+10": {
     "blocks": 166,
     "chunks": 9,
+    "compares": 329,
     "descents": 30,
     "position_lists": 10,
     "seeks": 13,
@@ -245,6 +272,7 @@
   "noTitleListingV0 \"sea l\" 0+10": {
     "blocks": 1305,
     "chunks": 110,
+    "compares": 1445,
     "descents": 117,
     "position_lists": 0,
     "seeks": 2,
@@ -254,6 +282,7 @@
   "noTitleListingV0 \"solar\" 0+10": {
     "blocks": 442,
     "chunks": 10,
+    "compares": 873,
     "descents": 53,
     "position_lists": 70,
     "seeks": 73,
@@ -263,6 +292,7 @@
   "noTitleListingV0 \"temperature\" 0+20": {
     "blocks": 373,
     "chunks": 9,
+    "compares": 801,
     "descents": 65,
     "position_lists": 30,
     "seeks": 33,
@@ -272,6 +302,7 @@
   "noTitleListingV0 \"the\" 0+10": {
     "blocks": 1831,
     "chunks": 14,
+    "compares": 3165,
     "descents": 87,
     "position_lists": 468,
     "seeks": 471,
@@ -281,6 +312,7 @@
   "noTitleListingV0 \"xyzzy\" 0+10": {
     "blocks": 8,
     "chunks": 0,
+    "compares": 27,
     "descents": 2,
     "position_lists": 0,
     "seeks": 0,
@@ -290,6 +322,7 @@
   "nons \"   \" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -299,6 +332,7 @@
   "nons \"\" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -308,6 +342,7 @@
   "nons \"CLIMATE CH\" 0+10": {
     "blocks": 802,
     "chunks": 64,
+    "compares": 1286,
     "descents": 115,
     "position_lists": 0,
     "seeks": 3,
@@ -317,6 +352,7 @@
   "nons \"Climate\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -326,6 +362,7 @@
   "nons \"a\" 0+10": {
     "blocks": 2281,
     "chunks": 108,
+    "compares": 2195,
     "descents": 151,
     "position_lists": 72,
     "seeks": 75,
@@ -335,6 +372,7 @@
   "nons \"c\" 0+10": {
     "blocks": 2502,
     "chunks": 108,
+    "compares": 1982,
     "descents": 146,
     "position_lists": 34,
     "seeks": 37,
@@ -344,6 +382,7 @@
   "nons \"ca\" 0+10": {
     "blocks": 987,
     "chunks": 67,
+    "compares": 1601,
     "descents": 147,
     "position_lists": 0,
     "seeks": 3,
@@ -353,6 +392,7 @@
   "nons \"carbon\" 0+10": {
     "blocks": 1013,
     "chunks": 12,
+    "compares": 1873,
     "descents": 66,
     "position_lists": 234,
     "seeks": 237,
@@ -362,6 +402,7 @@
   "nons \"carbon\" 5+5": {
     "blocks": 1013,
     "chunks": 12,
+    "compares": 1873,
     "descents": 66,
     "position_lists": 234,
     "seeks": 237,
@@ -371,6 +412,7 @@
   "nons \"climate ch\" 0+10": {
     "blocks": 802,
     "chunks": 64,
+    "compares": 1286,
     "descents": 115,
     "position_lists": 0,
     "seeks": 3,
@@ -380,6 +422,7 @@
   "nons \"climate change in \" 0+10": {
     "blocks": 2551,
     "chunks": 14,
+    "compares": 3615,
     "descents": 154,
     "position_lists": 608,
     "seeks": 611,
@@ -389,6 +432,7 @@
   "nons \"climate change in\" 0+10": {
     "blocks": 3230,
     "chunks": 89,
+    "compares": 4632,
     "descents": 230,
     "position_lists": 608,
     "seeks": 611,
@@ -398,6 +442,7 @@
   "nons \"climate change\" 0+10": {
     "blocks": 3467,
     "chunks": 13,
+    "compares": 5036,
     "descents": 66,
     "position_lists": 1060,
     "seeks": 1063,
@@ -407,6 +452,7 @@
   "nons \"climate xyzzy\" 0+10": {
     "blocks": 12,
     "chunks": 1,
+    "compares": 37,
     "descents": 3,
     "position_lists": 0,
     "seeks": 0,
@@ -416,6 +462,7 @@
   "nons \"climate\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -425,6 +472,7 @@
   "nons \"climate\" 1000+10": {
     "blocks": 13758,
     "chunks": 11,
+    "compares": 24070,
     "descents": 2053,
     "position_lists": 1340,
     "seeks": 1343,
@@ -434,6 +482,7 @@
   "nons \"climàte\" 0+10": {
     "blocks": 4444,
     "chunks": 11,
+    "compares": 6176,
     "descents": 90,
     "position_lists": 1340,
     "seeks": 1343,
@@ -443,6 +492,7 @@
   "nons \"coral\" 0+10": {
     "blocks": 157,
     "chunks": 8,
+    "compares": 341,
     "descents": 29,
     "position_lists": 10,
     "seeks": 12,
@@ -452,6 +502,7 @@
   "nons \"effects of\" 0+10": {
     "blocks": 454,
     "chunks": 19,
+    "compares": 941,
     "descents": 61,
     "position_lists": 54,
     "seeks": 57,
@@ -461,6 +512,7 @@
   "nons \"el ni\" 0+10": {
     "blocks": 294,
     "chunks": 29,
+    "compares": 506,
     "descents": 41,
     "position_lists": 0,
     "seeks": 2,
@@ -470,6 +522,7 @@
   "nons \"glacier\" 0+10": {
     "blocks": 180,
     "chunks": 9,
+    "compares": 384,
     "descents": 33,
     "position_lists": 10,
     "seeks": 12,
@@ -479,6 +532,7 @@
   "nons \"global w\" 0+10": {
     "blocks": 1179,
     "chunks": 111,
+    "compares": 1775,
     "descents": 142,
     "position_lists": 0,
     "seeks": 3,
@@ -488,6 +542,7 @@
   "nons \"green\" 0+10": {
     "blocks": 623,
     "chunks": 15,
+    "compares": 1142,
     "descents": 62,
     "position_lists": 108,
     "seeks": 111,
@@ -497,6 +552,7 @@
   "nons \"ice\" 0+10": {
     "blocks": 432,
     "chunks": 11,
+    "compares": 859,
     "descents": 58,
     "position_lists": 54,
     "seeks": 57,
@@ -506,6 +562,7 @@
   "nons \"list of\" 0+10": {
     "blocks": 573,
     "chunks": 19,
+    "compares": 1077,
     "descents": 62,
     "position_lists": 93,
     "seeks": 96,
@@ -515,6 +572,7 @@
   "nons \"of\" 0+10": {
     "blocks": 2193,
     "chunks": 16,
+    "compares": 3689,
     "descents": 84,
     "position_lists": 594,
     "seeks": 597,
@@ -524,6 +582,7 @@
   "nons \"paris\" 0+10": {
     "blocks": 166,
     "chunks": 9,
+    "compares": 329,
     "descents": 30,
     "position_lists": 10,
     "seeks": 13,
@@ -533,6 +592,7 @@
   "nons \"sea l\" 0+10": {
     "blocks": 1305,
     "chunks": 110,
+    "compares": 1445,
     "descents": 117,
     "position_lists": 0,
     "seeks": 2,
@@ -542,6 +602,7 @@
   "nons \"solar\" 0+10": {
     "blocks": 442,
     "chunks": 10,
+    "compares": 873,
     "descents": 53,
     "position_lists": 70,
     "seeks": 73,
@@ -551,6 +612,7 @@
   "nons \"temperature\" 0+20": {
     "blocks": 373,
     "chunks": 9,
+    "compares": 801,
     "descents": 65,
     "position_lists": 30,
     "seeks": 33,
@@ -560,6 +622,7 @@
   "nons \"the\" 0+10": {
     "blocks": 1831,
     "chunks": 14,
+    "compares": 3165,
     "descents": 87,
     "position_lists": 468,
     "seeks": 471,
@@ -569,6 +632,7 @@
   "nons \"xyzzy\" 0+10": {
     "blocks": 8,
     "chunks": 0,
+    "compares": 27,
     "descents": 2,
     "position_lists": 0,
     "seeks": 0,
@@ -578,6 +642,7 @@
   "withns \"   \" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -587,6 +652,7 @@
   "withns \"\" 0+10": {
     "blocks": 0,
     "chunks": 0,
+    "compares": 0,
     "descents": 0,
     "position_lists": 0,
     "seeks": 0,
@@ -596,6 +662,7 @@
   "withns \"CLIMATE CH\" 0+10": {
     "blocks": 1127,
     "chunks": 127,
+    "compares": 1802,
     "descents": 136,
     "position_lists": 0,
     "seeks": 25,
@@ -605,6 +672,7 @@
   "withns \"Climate\" 0+10": {
     "blocks": 10212,
     "chunks": 44,
+    "compares": 11564,
     "descents": 300,
     "position_lists": 2823,
     "seeks": 2849,
@@ -614,6 +682,7 @@
   "withns \"a\" 0+10": {
     "blocks": 4189,
     "chunks": 126,
+    "compares": 2677,
     "descents": 166,
     "position_lists": 151,
     "seeks": 172,
@@ -623,6 +692,7 @@
   "withns \"c\" 0+10": {
     "blocks": 5399,
     "chunks": 129,
+    "compares": 2200,
     "descents": 155,
     "position_lists": 55,
     "seeks": 78,
@@ -632,6 +702,7 @@
   "withns \"ca\" 0+10": {
     "blocks": 1352,
     "chunks": 124,
+    "compares": 1948,
     "descents": 145,
     "position_lists": 2,
     "seeks": 22,
@@ -641,6 +712,7 @@
   "withns \"carbon\" 0+10": {
     "blocks": 2604,
     "chunks": 34,
+    "compares": 3415,
     "descents": 167,
     "position_lists": 542,
     "seeks": 562,
@@ -650,6 +722,7 @@
   "withns \"carbon\" 5+5": {
     "blocks": 2604,
     "chunks": 34,
+    "compares": 3415,
     "descents": 167,
     "position_lists": 542,
     "seeks": 562,
@@ -659,6 +732,7 @@
   "withns \"climate ch\" 0+10": {
     "blocks": 1127,
     "chunks": 127,
+    "compares": 1802,
     "descents": 136,
     "position_lists": 0,
     "seeks": 25,
@@ -668,6 +742,7 @@
   "withns \"climate change in \" 0+10": {
     "blocks": 5750,
     "chunks": 40,
+    "compares": 10046,
     "descents": 211,
     "position_lists": 1515,
     "seeks": 1543,
@@ -677,6 +752,7 @@
   "withns \"climate change in\" 0+10": {
     "blocks": 7068,
     "chunks": 142,
+    "compares": 11529,
     "descents": 312,
     "position_lists": 1515,
     "seeks": 1544,
@@ -686,6 +762,7 @@
   "withns \"climate change\" 0+10": {
     "blocks": 10195,
     "chunks": 38,
+    "compares": 12784,
     "descents": 199,
     "position_lists": 3026,
     "seeks": 3053,
@@ -695,6 +772,7 @@
   "withns \"climate xyzzy\" 0+10": {
     "blocks": 12,
     "chunks": 1,
+    "compares": 42,
     "descents": 3,
     "position_lists": 0,
     "seeks": 0,
@@ -704,6 +782,7 @@
   "withns \"climate\" 0+10": {
     "blocks": 10212,
     "chunks": 44,
+    "compares": 11564,
     "descents": 300,
     "position_lists": 2823,
     "seeks": 2849,
@@ -713,6 +792,7 @@
   "withns \"climate\" 1000+10": {
     "blocks": 21082,
     "chunks": 44,
+    "compares": 37107,
     "descents": 2549,
     "position_lists": 2823,
     "seeks": 2849,
@@ -722,6 +802,7 @@
   "withns \"climàte\" 0+10": {
     "blocks": 10212,
     "chunks": 44,
+    "compares": 11564,
     "descents": 300,
     "position_lists": 2823,
     "seeks": 2849,
@@ -731,6 +812,7 @@
   "withns \"coral\" 0+10": {
     "blocks": 294,
     "chunks": 18,
+    "compares": 583,
     "descents": 43,
     "position_lists": 22,
     "seeks": 35,
@@ -740,6 +822,7 @@
   "withns \"effects of\" 0+10": {
     "blocks": 2303,
     "chunks": 43,
+    "compares": 3774,
     "descents": 73,
     "position_lists": 614,
     "seeks": 640,
@@ -749,6 +832,7 @@
   "withns \"el ni\" 0+10": {
     "blocks": 645,
     "chunks": 64,
+    "compares": 1154,
     "descents": 88,
     "position_lists": 0,
     "seeks": 16,
@@ -758,6 +842,7 @@
   "withns \"glacier\" 0+10": {
     "blocks": 474,
     "chunks": 29,
+    "compares": 830,
     "descents": 61,
     "position_lists": 35,
     "seeks": 55,
@@ -767,6 +852,7 @@
   "withns \"global w\" 0+10": {
     "blocks": 2229,
     "chunks": 127,
+    "compares": 2662,
     "descents": 207,
     "position_lists": 0,
     "seeks": 20,
@@ -776,6 +862,7 @@
   "withns \"green\" 0+10": {
     "blocks": 1651,
     "chunks": 48,
+    "compares": 2481,
     "descents": 161,
     "position_lists": 229,
     "seeks": 249,
@@ -785,6 +872,7 @@
   "withns \"ice\" 0+10": {
     "blocks": 837,
     "chunks": 36,
+    "compares": 1262,
     "descents": 75,
     "position_lists": 123,
     "seeks": 143,
@@ -794,6 +882,7 @@
   "withns \"list of\" 0+10": {
     "blocks": 1057,
     "chunks": 39,
+    "compares": 2049,
     "descents": 60,
     "position_lists": 228,
     "seeks": 250,
@@ -803,6 +892,7 @@
   "withns \"of\" 0+10": {
     "blocks": 7529,
     "chunks": 44,
+    "compares": 8686,
     "descents": 243,
     "position_lists": 2037,
     "seeks": 2063,
@@ -812,6 +902,7 @@
   "withns \"paris\" 0+10": {
     "blocks": 377,
     "chunks": 21,
+    "compares": 670,
     "descents": 46,
     "position_lists": 37,
     "seeks": 53,
@@ -821,6 +912,7 @@
   "withns \"sea l\" 0+10": {
     "blocks": 2243,
     "chunks": 125,
+    "compares": 1977,
     "descents": 143,
     "position_lists": 0,
     "seeks": 18,
@@ -830,6 +922,7 @@
   "withns \"solar\" 0+10": {
     "blocks": 1410,
     "chunks": 27,
+    "compares": 1988,
     "descents": 103,
     "position_lists": 282,
     "seeks": 302,
@@ -839,6 +932,7 @@
   "withns \"temperature\" 0+20": {
     "blocks": 697,
     "chunks": 26,
+    "compares": 1179,
     "descents": 81,
     "position_lists": 77,
     "seeks": 97,
@@ -848,6 +942,7 @@
   "withns \"the\" 0+10": {
     "blocks": 3698,
     "chunks": 45,
+    "compares": 4091,
     "descents": 64,
     "position_lists": 1085,
     "seeks": 1108,
@@ -857,6 +952,7 @@
   "withns \"xyzzy\" 0+10": {
     "blocks": 8,
     "chunks": 0,
+    "compares": 30,
     "descents": 2,
     "position_lists": 0,
     "seeks": 0,

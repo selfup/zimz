@@ -39,6 +39,7 @@ fn app(token: Option<&str>, bind: &str) -> Result<Router, zimz_mcp::BoxError> {
         Arc::new(library),
         ServerOptions {
             allow_full_verify: false,
+            ..ServerOptions::default()
         },
     );
     zimz_mcp::http::router(
