@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use zimz_glass::suggest::suggest;
-use zimz_glass::table::descents;
+use zimz_glass::work::{self, Work};
 use zimz_glass::{Analyzer, GlassDb};
 
 const FLAVOURS: [&str; 3] = ["withns", "nons", "noTitleListingV0"];
@@ -58,13 +58,7 @@ const QUERIES: &[(&str, usize, usize)] = &[
 ];
 
 fn fixtures_dir() -> Option<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zim-testing-suite/data");
-    if dir.is_dir() {
-        Some(dir)
-    } else {
-        eprintln!("skipping: fixtures not found (run scripts/fetch-fixtures.sh)");
-        None
-    }
+    zimz_testkit::fixtures::data_dir()
 }
 
 fn snapshot_path() -> PathBuf {
@@ -74,8 +68,10 @@ fn snapshot_path() -> PathBuf {
 struct Measured {
     flavour: &'static str,
     query: &'static str,
+    offset: usize,
+    limit: usize,
     total: u32,
-    descents: u64,
+    work: Work,
 }
 
 /// Run every query on every flavour; returns the snapshot document and the work done.
@@ -95,14 +91,15 @@ fn run_all(dir: &Path) -> (Value, Vec<Measured>) {
 
         let mut cases = Vec::new();
         for &(query, offset, limit) in QUERIES {
-            let before = descents();
-            let r = suggest(&db, &analyzer, query, offset, limit).unwrap();
-            let used = descents() - before;
+            let (r, used) =
+                work::measure(|| suggest(&db, &analyzer, query, offset, limit).unwrap());
             work.push(Measured {
                 flavour,
                 query,
+                offset,
+                limit,
                 total: r.total,
-                descents: used,
+                work: used,
             });
             let hits: Vec<Value> = r
                 .hits
@@ -136,15 +133,8 @@ fn suggestions_are_unchanged() {
     let (doc, _) = run_all(&dir);
     let rendered = serde_json::to_string_pretty(&doc).unwrap();
     let path = snapshot_path();
-    if std::env::var_os("ZIMZ_UPDATE_SNAPSHOTS").is_some() || !path.exists() {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, format!("{rendered}\n")).unwrap();
-    }
-    let expected = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        expected.trim_end() == rendered,
-        "suggestions changed; if intended, rerun with ZIMZ_UPDATE_SNAPSHOTS=1 to accept"
-    );
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    zimz_testkit::snapshot::assert_matches(&path, &rendered, "suggestions");
 }
 
 /// Descents a query may cost:
@@ -160,6 +150,46 @@ fn budget(query: &str, total: u32, offset: usize, limit: usize) -> u64 {
     128 + (words + 1) * u64::from(total) / 8 + 3 * (offset + limit) as u64
 }
 
+fn work_json(w: Work) -> Value {
+    json!({
+        "descents": w.descents,
+        "seeks": w.seeks,
+        "seeks_in_leaf": w.seeks_in_leaf,
+        "blocks": w.blocks,
+        "steps": w.steps,
+        "chunks": w.chunks,
+        "position_lists": w.position_lists,
+    })
+}
+
+fn work_from_json(v: &Value) -> Work {
+    let n = |k: &str| {
+        v[k].as_u64()
+            .unwrap_or_else(|| panic!("baseline lacks {k}"))
+    };
+    Work {
+        descents: n("descents"),
+        seeks: n("seeks"),
+        seeks_in_leaf: n("seeks_in_leaf"),
+        blocks: n("blocks"),
+        steps: n("steps"),
+        chunks: n("chunks"),
+        position_lists: n("position_lists"),
+    }
+}
+
+fn fields(w: Work) -> [(&'static str, u64); 7] {
+    [
+        ("descents", w.descents),
+        ("seeks", w.seeks),
+        ("seeks_in_leaf", w.seeks_in_leaf),
+        ("blocks", w.blocks),
+        ("steps", w.steps),
+        ("chunks", w.chunks),
+        ("position_lists", w.position_lists),
+    ]
+}
+
 /// Checks the descent budget and prints the table when run with `-- --nocapture`.
 #[test]
 fn work_grows_slowly_with_the_number_of_matches() {
@@ -167,24 +197,89 @@ fn work_grows_slowly_with_the_number_of_matches() {
     let (_, work) = run_all(&dir);
     let mut out = String::new();
     let mut over = Vec::new();
-    for (m, &(_, offset, limit)) in work.iter().zip(QUERIES.iter().cycle()) {
+    for m in &work {
         writeln!(
             out,
-            "{:<18} {:<18} matches {:>5}  descents {:>6}",
+            "{:<18} {:<18} matches {:>5}  descents {:>6}  blocks {:>7}  chunks {:>5}  positions {:>5}",
             m.flavour,
             format!("{:?}", m.query),
             m.total,
-            m.descents
+            m.work.descents,
+            m.work.blocks,
+            m.work.chunks,
+            m.work.position_lists,
         )
         .unwrap();
-        let allowed = budget(m.query, m.total, offset, limit);
-        if m.descents > allowed {
+        let allowed = budget(m.query, m.total, m.offset, m.limit);
+        if m.work.descents > allowed {
             over.push(format!(
-                "{} {:?} (offset {offset}, limit {limit}): {} matches took {} descents, budget {allowed}",
-                m.flavour, m.query, m.total, m.descents
+                "{} {:?} (offset {}, limit {}): {} matches took {} descents, budget {allowed}",
+                m.flavour, m.query, m.offset, m.limit, m.total, m.work.descents
             ));
         }
     }
     eprintln!("{out}");
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
+}
+
+/// A ratchet on every work counter: a query may do less work than the recorded baseline
+/// but never more. When it does less, the test says so; run with `ZIMZ_UPDATE_SNAPSHOTS=1`
+/// to lock the improvement in. The counters are deterministic, so unlike a timing
+/// threshold this has no noise margin: any increase is a real change in what is read.
+#[test]
+fn work_does_not_exceed_the_baseline() {
+    let Some(dir) = fixtures_dir() else { return };
+    let (_, measured) = run_all(&dir);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/suggest_work.json");
+
+    let mut doc = serde_json::Map::new();
+    for m in &measured {
+        let key = format!("{} {:?} {}+{}", m.flavour, m.query, m.offset, m.limit);
+        doc.insert(key, work_json(m.work));
+    }
+    if zimz_testkit::snapshot::write_requested(&path) {
+        let rendered = serde_json::to_string_pretty(&Value::Object(doc.clone())).unwrap();
+        std::fs::write(&path, format!("{rendered}\n")).unwrap();
+    }
+    let baseline: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!(
+                "baseline {} is missing ({e}); regenerate it with ZIMZ_UPDATE_SNAPSHOTS=1",
+                path.display()
+            )
+        }))
+        .unwrap();
+
+    let (mut worse, mut better) = (Vec::new(), Vec::new());
+    for (key, now) in &doc {
+        let Some(base) = baseline.get(key) else {
+            worse.push(format!("{key}: not in the baseline"));
+            continue;
+        };
+        let (now, base) = (work_from_json(now), work_from_json(base));
+        for ((name, n), (_, b)) in fields(now).into_iter().zip(fields(base)) {
+            match n.cmp(&b) {
+                std::cmp::Ordering::Greater => worse.push(format!("{key}: {name} {b} -> {n}")),
+                std::cmp::Ordering::Less => better.push(format!("{key}: {name} {b} -> {n}")),
+                std::cmp::Ordering::Equal => {}
+            }
+        }
+    }
+    for key in baseline.as_object().into_iter().flat_map(|o| o.keys()) {
+        if !doc.contains_key(key) {
+            worse.push(format!("{key}: in the baseline but no longer measured"));
+        }
+    }
+    if !better.is_empty() {
+        eprintln!(
+            "{} counters improved; rerun with ZIMZ_UPDATE_SNAPSHOTS=1 to lock them in:\n{}",
+            better.len(),
+            better.join("\n")
+        );
+    }
+    assert!(
+        worse.is_empty(),
+        "queries do more work than the baseline (or ZIMZ_UPDATE_SNAPSHOTS=1 to accept):\n{}",
+        worse.join("\n")
+    );
 }

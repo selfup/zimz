@@ -275,7 +275,7 @@ pub fn health(r: &HealthResponse) -> String {
     for a in &r.archives {
         let _ = writeln!(
             out,
-            "- {}: {} articles; fulltext {}{}; title index {}{}; listing {}; checksum {}; cluster cache {} hits / {} misses{}",
+            "- {}: {} articles; fulltext {}{}; title index {}{}; listing {}; checksum {}; cluster cache {} hits / {} misses ({} decodes, {} cached){}",
             a.name,
             a.article_count,
             if a.has_fulltext_index { "yes" } else { "no" },
@@ -287,6 +287,8 @@ pub fn health(r: &HealthResponse) -> String {
             a.checksum,
             a.cluster_cache.hits,
             a.cluster_cache.misses,
+            a.cluster_decodes,
+            a.cluster_cache.entries,
             if a.problems.is_empty() {
                 String::new()
             } else {

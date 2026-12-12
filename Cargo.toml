@@ -17,6 +17,7 @@ zimz-glass = { path = "crates/zimz-glass" }
 zimz-extract = { path = "crates/zimz-extract" }
 zimz-search = { path = "crates/zimz-search" }
 zimz-mcp = { path = "crates/zimz-mcp" }
+zimz-testkit = { path = "crates/zimz-testkit" }
 anyhow = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }

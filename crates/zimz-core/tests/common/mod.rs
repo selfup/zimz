@@ -18,17 +18,10 @@ pub fn open_bytes_with(bytes: Vec<u8>, config: OpenConfig) -> zimz_core::Result<
 }
 
 /// `fixtures/zim-testing-suite/data`, if the fixtures have been fetched.
+///
+/// Missing fixtures skip the test, or fail it when `ZIMZ_REQUIRE_FIXTURES` is set.
 pub fn fixtures_dir() -> Option<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zim-testing-suite/data");
-    if dir.is_dir() {
-        Some(dir)
-    } else {
-        eprintln!(
-            "skipping: fixtures not found at {} (run scripts/fetch-fixtures.sh)",
-            dir.display()
-        );
-        None
-    }
+    zimz_testkit::fixtures::data_dir()
 }
 
 /// The directory named by `ZIMZ_TEST_ZIM_DIR`, if set and present.

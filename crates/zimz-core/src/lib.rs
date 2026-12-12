@@ -26,7 +26,7 @@ pub mod mime;
 pub mod source;
 pub mod title;
 
-pub use archive::{Archive, Blob, DirectAccess, OpenConfig};
+pub use archive::{Archive, ArchiveStats, Blob, DirectAccess, OpenConfig};
 pub use cluster::{ClusterData, Compression};
 pub use dirent::{Dirent, DirentKind};
 pub use error::{Error, Result};

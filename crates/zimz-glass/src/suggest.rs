@@ -264,6 +264,7 @@ impl<'a> PositionReader<'a> {
     }
 
     fn get(&mut self, did: u32) -> Result<Option<Vec<u32>>> {
+        crate::work::position_list();
         self.key.truncate(self.prefix_len);
         push_uint_preserving_sort(&mut self.key, u64::from(did));
         if self.cursor.seek(&self.key)? {

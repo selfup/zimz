@@ -2370,6 +2370,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "zimz-testkit",
  "zstd",
 ]
 
@@ -2382,6 +2383,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "zimz-core",
+ "zimz-testkit",
 ]
 
 [[package]]
@@ -2396,6 +2398,7 @@ dependencies = [
  "unicode-general-category",
  "unicode-normalization",
  "zimz-core",
+ "zimz-testkit",
 ]
 
 [[package]]
@@ -2414,6 +2417,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zimz-search",
+ "zimz-testkit",
 ]
 
 [[package]]
@@ -2433,6 +2437,10 @@ dependencies = [
  "zimz-extract",
  "zimz-glass",
 ]
+
+[[package]]
+name = "zimz-testkit"
+version = "0.1.0"
 
 [[package]]
 name = "zmij"

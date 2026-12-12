@@ -10,15 +10,7 @@ use zimz_core::Archive;
 use zimz_extract::{Adapter, detect_adapter, extract};
 
 fn fixture() -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../fixtures/zim-testing-suite/data/nons/wikipedia_en_climate_change_mini_2024-06.zim",
-    );
-    if p.is_file() {
-        Some(p)
-    } else {
-        eprintln!("skipping: fixtures not fetched");
-        None
-    }
+    zimz_testkit::fixtures::file("nons/wikipedia_en_climate_change_mini_2024-06.zim")
 }
 
 #[test]
