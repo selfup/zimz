@@ -6,6 +6,7 @@
 //! stdio transport is wired up; the tool surface is transport-agnostic.
 #![allow(clippy::doc_markdown)]
 
+pub mod dto;
 pub mod http;
 pub mod render;
 pub mod server;

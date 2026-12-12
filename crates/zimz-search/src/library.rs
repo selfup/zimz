@@ -640,6 +640,54 @@ impl Library {
         Ok(picked)
     }
 
+    /// [`select`](Self::select) narrowed to archives in `language` (ISO 639-3) and of
+    /// `category`. Empty filters select everything; filters that leave nothing are an
+    /// error that names what the library does contain.
+    pub fn select_filtered(
+        &self,
+        patterns: &[String],
+        language: Option<&str>,
+        category: Option<&str>,
+    ) -> Result<Vec<usize>> {
+        let language = language.map(str::trim).filter(|l| !l.is_empty());
+        let category = category.map(str::trim).filter(|c| !c.is_empty());
+        let mut picked = self.select(patterns)?;
+        if language.is_none() && category.is_none() {
+            return Ok(picked);
+        }
+        picked.retain(|&i| {
+            let info = &self.slots[i].info;
+            language.is_none_or(|l| info.matches_language(l))
+                && category.is_none_or(|c| info.matches_category(c))
+        });
+        if picked.is_empty() {
+            return Err(Error::Invalid(format!(
+                "no selected archive matches language {} and category {}; {}",
+                language.map_or("(any)".to_string(), |l| format!("{l:?}")),
+                category.map_or("(any)".to_string(), |c| format!("{c:?}")),
+                self.facets_hint(),
+            )));
+        }
+        Ok(picked)
+    }
+
+    /// `languages: eng, fra; categories: devdocs, wikipedia`, for error messages.
+    pub fn facets_hint(&self) -> String {
+        let mut languages = std::collections::BTreeSet::new();
+        let mut categories = std::collections::BTreeSet::new();
+        for a in self.archives() {
+            for code in a.language.iter().flat_map(|l| l.split(',')) {
+                languages.insert(code.trim().to_lowercase());
+            }
+            categories.extend(a.category.iter().map(|c| c.to_lowercase()));
+        }
+        format!(
+            "languages present: {}; categories present: {}",
+            languages.into_iter().collect::<Vec<_>>().join(", "),
+            categories.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    }
+
     /// Extract an entry (cached). Redirects must already be resolved.
     pub fn document(&self, slot_idx: usize, dirent: &Dirent) -> Result<Arc<Document>> {
         self.document_inner(slot_idx, dirent, None)

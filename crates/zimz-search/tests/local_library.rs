@@ -104,6 +104,8 @@ fn scan_and_soak_local_library() {
         .suggest(&SuggestRequest {
             prefix: "carbon".into(),
             archives: vec![],
+            language: None,
+            category: None,
             limit: 10,
         })
         .unwrap();
