@@ -5,6 +5,7 @@
 //! `glass_cursor.cc`). All tables of a single-file database share one block-number
 //! space: block `n` lives at byte `n * block_size` of the database.
 
+use std::borrow::Cow;
 use std::io::Read;
 
 use crate::version::RootInfo;
@@ -385,15 +386,22 @@ impl<'a> Cursor<'a> {
 
     /// The whole tag of the current entry, joining split components and inflating
     /// compressed ones. The cursor is left on the entry's first component.
-    pub fn tag(&mut self) -> Result<Vec<u8>> {
+    ///
+    /// A tag held in one uncompressed item (nearly all posting-list chunks and position
+    /// lists) is returned as a slice of the database itself, with no copy and no
+    /// allocation; everything else is assembled into an owned buffer.
+    pub fn tag(&mut self) -> Result<Cow<'a, [u8]>> {
         // back up to the first component (a non-exact find may land on a later one)
         while !self.current_item()?.first() {
             if !self.prev_default(0)? {
                 return Err(Error::corrupt("tag has no first component"));
             }
         }
-        let saved = self.levels.clone();
         let mut item = self.current_item()?;
+        if item.last() && !item.compressed() {
+            return Ok(Cow::Borrowed(item.chunk));
+        }
+        let saved = self.levels.clone();
         let compressed = item.compressed();
         let mut raw = Vec::new();
         loop {
@@ -408,18 +416,18 @@ impl<'a> Cursor<'a> {
         }
         self.levels = saved;
         if !compressed {
-            return Ok(raw);
+            return Ok(Cow::Owned(raw));
         }
         // raw deflate (Xapian uses windowBits = -15)
         let mut out = Vec::new();
         flate2::read::DeflateDecoder::new(&raw[..])
             .read_to_end(&mut out)
             .map_err(|e| Error::Inflate(e.to_string()))?;
-        Ok(out)
+        Ok(Cow::Owned(out))
     }
 
     /// `(key, tag)` when the exact key exists.
-    pub fn get_exact(&mut self, key: &[u8]) -> Result<Option<Vec<u8>>> {
+    pub fn get_exact(&mut self, key: &[u8]) -> Result<Option<Cow<'a, [u8]>>> {
         if self.find_entry(key)? {
             Ok(Some(self.tag()?))
         } else {

@@ -87,15 +87,28 @@ impl BitReader<'_> {
 
 /// Decode a position-list tag into ascending positions.
 pub fn decode_positions(data: &[u8]) -> Result<Vec<u32>> {
+    let mut out = Vec::new();
+    decode_positions_into(data, &mut Vec::new(), &mut out)?;
+    Ok(out)
+}
+
+/// [`decode_positions`] into caller-owned buffers, which are cleared first and keep their
+/// capacity: a query that decodes thousands of position lists allocates for the largest
+/// one only. `scratch` holds the 64-bit working copy of the interpolative decoder.
+pub fn decode_positions_into(
+    data: &[u8],
+    scratch: &mut Vec<u64>,
+    out: &mut Vec<u32>,
+) -> Result<()> {
+    out.clear();
     if data.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let mut r = Reader::new(data);
     let last = r.uint()?;
     if r.at_end() {
-        return Ok(vec![
-            u32::try_from(last).map_err(|_| Error::corrupt("position overflow"))?,
-        ]);
+        out.push(u32::try_from(last).map_err(|_| Error::corrupt("position overflow"))?);
+        return Ok(());
     }
     let mut rd = BitReader {
         buf: data,
@@ -112,13 +125,16 @@ pub fn decode_positions(data: &[u8]) -> Result<Vec<u32>> {
         return Err(Error::corrupt("implausible position count"));
     }
     let size = size as usize;
-    let mut pos = vec![0u64; size];
-    pos[0] = first;
-    pos[size - 1] = last;
-    rd.decode_interpolative(&mut pos, 0, size - 1)?;
-    pos.into_iter()
-        .map(|p| u32::try_from(p).map_err(|_| Error::corrupt("position overflow")))
-        .collect()
+    scratch.clear();
+    scratch.resize(size, 0);
+    scratch[0] = first;
+    scratch[size - 1] = last;
+    rd.decode_interpolative(scratch, 0, size - 1)?;
+    out.reserve(size);
+    for &p in scratch.iter() {
+        out.push(u32::try_from(p).map_err(|_| Error::corrupt("position overflow"))?);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

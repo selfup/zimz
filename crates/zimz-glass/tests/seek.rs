@@ -67,7 +67,7 @@ fn state(c: &mut Cursor<'_>, exact: bool) -> (bool, bool, Option<Vec<u8>>, Optio
         exact,
         false,
         Some(c.key().unwrap().to_vec()),
-        Some(c.tag().unwrap()),
+        Some(c.tag().unwrap().into_owned()),
     )
 }
 

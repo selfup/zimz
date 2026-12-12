@@ -8,6 +8,8 @@
 use crate::pack::{
     Reader, push_string_preserving_sort, push_uint_preserving_sort, read_string_preserving_sort,
 };
+use std::borrow::Cow;
+
 use crate::table::Cursor;
 use crate::{Error, Result};
 
@@ -54,7 +56,7 @@ pub fn parse_key(key: &[u8]) -> Result<Option<(Vec<u8>, Option<u32>)>> {
 pub struct PostList<'a> {
     cursor: Cursor<'a>,
     term: Vec<u8>,
-    tag: Vec<u8>,
+    tag: Cow<'a, [u8]>,
     pos: usize,
     did: u32,
     wdf: u32,

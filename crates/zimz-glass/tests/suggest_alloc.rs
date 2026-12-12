@@ -17,7 +17,7 @@ static ALLOCATOR: CountingAlloc = CountingAlloc;
 const FIXTURE: &str = "wikipedia_en_climate_change_mini_2024-06.zim";
 
 /// A query and the most it may allocate: calls, total bytes and the high-water mark of
-/// live bytes. About 20% above what the implementation needs today, so ordinary changes
+/// live bytes. About 25% above what the implementation needs today, so ordinary changes
 /// pass and a lost optimisation (a per-candidate copy, a buffer that is no longer reused)
 /// does not. Lower a ceiling when you make a query cheaper.
 struct Budget {
@@ -37,13 +37,13 @@ const fn budget(query: &'static str, allocs: u64, bytes: u64, peak: u64) -> Budg
 }
 
 const BUDGETS: &[Budget] = &[
-    budget("c", 60_000, 29_200_000, 320_000),
-    budget("carbon", 6_800, 720_000, 45_000),
-    budget("climate", 31_000, 2_450_000, 150_000),
-    budget("climate change", 20_000, 1_120_000, 82_000),
-    budget("climate change in", 18_600, 5_700_000, 90_000),
-    budget("sea l", 3_100, 715_000, 64_000),
-    budget("the", 12_500, 940_000, 70_000),
+    budget("c", 2_300, 690_000, 320_000),
+    budget("carbon", 950, 130_000, 42_000),
+    budget("climate", 1_700, 375_000, 146_000),
+    budget("climate change", 1_100, 205_000, 76_000),
+    budget("climate change in", 1_950, 255_000, 80_000),
+    budget("sea l", 1_150, 158_000, 62_000),
+    budget("the", 400, 128_000, 72_000),
     budget("xyzzy", 32, 512, 512),
 ];
 
