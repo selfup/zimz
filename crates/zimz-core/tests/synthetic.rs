@@ -1082,3 +1082,66 @@ fn write_synthetic_archives_for_external_validation() {
     }
     eprintln!("wrote {}", dir.display());
 }
+
+/// Archives opened with one `ClusterPool` share its budget: together they never hold more
+/// than it allows, and what each reports adds up to what the pool holds.
+#[test]
+fn archives_share_one_cluster_pool() {
+    let build = || {
+        let mut b = ZimBuilder::new_scheme();
+        b.cluster_limit = 1; // one cluster per article
+        for i in 0..8 {
+            b = b.html(
+                &format!("P{i}"),
+                &format!("P{i}"),
+                &format!("{i}").repeat(400),
+            );
+        }
+        b.build()
+    };
+    let probe = open_bytes(build()).unwrap();
+    let entry = probe.entry_by_path(b'C', "P0").unwrap().unwrap();
+    let (c, _) = entry.location().unwrap();
+    let one = probe.cluster(c).unwrap().memory_footprint();
+    drop(probe);
+
+    // room for about five clusters, for two archives of eight articles each
+    let pool = zimz_core::ClusterPool::new(one * 5 + one / 2);
+    let config = OpenConfig {
+        cluster_pool: Some(pool.clone()),
+        ..OpenConfig::default()
+    };
+    let a = open_bytes_with(build(), config.clone()).unwrap();
+    let b = open_bytes_with(build(), config).unwrap();
+    let read_all = |archive: &zimz_core::Archive| {
+        for i in 0..8 {
+            let e = archive
+                .entry_by_path(b'C', &format!("P{i}"))
+                .unwrap()
+                .unwrap();
+            assert!(!archive.item_data(&e).unwrap().is_empty());
+        }
+    };
+    read_all(&a);
+    read_all(&b);
+
+    assert!(pool.bytes() <= pool.budget(), "{pool:?}");
+    assert_eq!(
+        a.stats().cached_bytes + b.stats().cached_bytes,
+        pool.bytes(),
+        "the archives' shares add up to the pool"
+    );
+    assert!(
+        a.stats().cached_clusters < 8 && b.stats().cached_clusters < 8,
+        "not everything fits: {:?} {:?}",
+        a.stats(),
+        b.stats()
+    );
+
+    drop(b);
+    assert_eq!(
+        pool.bytes(),
+        a.stats().cached_bytes,
+        "b's clusters left with it"
+    );
+}

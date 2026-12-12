@@ -272,6 +272,13 @@ pub fn health(r: &HealthResponse) -> String {
         r.extract_cache.hits,
         r.extract_cache.misses
     );
+    let _ = writeln!(
+        out,
+        "cluster cache (shared): {} clusters, {} of {}",
+        r.cluster_pool.clusters,
+        human(r.cluster_pool.bytes as u64),
+        human(r.cluster_pool.budget_bytes as u64)
+    );
     for a in &r.archives {
         let _ = writeln!(
             out,

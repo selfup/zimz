@@ -129,6 +129,7 @@ fn branch_item(block: &[u8], c: usize) -> Result<BranchItem<'_>> {
 
 /// Xapian's `compare()`: bytes of the common prefix, then length, then component.
 fn compare(key_a: &[u8], comp_a: u16, key_b: &[u8], comp_b: u16) -> std::cmp::Ordering {
+    crate::work::compare();
     let n = key_a.len().min(key_b.len());
     key_a[..n]
         .cmp(&key_b[..n])
@@ -266,7 +267,7 @@ impl<'a> Cursor<'a> {
             if last
                 .is_some_and(|l| compare(key, 1, l.key, l.component) != std::cmp::Ordering::Greater)
             {
-                let (c, exact) = Self::find_in_leaf(p, key)?;
+                let (c, exact) = Self::find_in_leaf_near(p, key, self.levels[0].c)?;
                 if c >= DIR_START {
                     crate::work::seek_in_leaf();
                     self.levels[0].c = c;
@@ -296,8 +297,79 @@ impl<'a> Cursor<'a> {
     }
 
     fn find_in_leaf(p: &[u8], key: &[u8]) -> Result<(usize, bool)> {
-        let mut i = DIR_START - D2;
-        let mut j = Self::dir_end(p);
+        Self::bisect_leaf(p, key, DIR_START - D2, Self::dir_end(p))
+    }
+
+    /// [`Cursor::find_in_leaf`] when the answer is probably close to the item at `hint`
+    /// (the cursor's own position): gallop away from it in steps of 1, 2, 4, ... items
+    /// until the key is bracketed, then bisect only that bracket. Lookups for
+    /// consecutive keys cost a couple of comparisons instead of a bisection of the whole
+    /// block, and a far-away key costs at most about twice a plain bisection.
+    fn find_in_leaf_near(p: &[u8], key: &[u8], hint: usize) -> Result<(usize, bool)> {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let dir_end = Self::dir_end(p);
+        if hint < DIR_START || hint >= dir_end {
+            return Self::find_in_leaf(p, key);
+        }
+        let item = leaf_item(p, hint)?;
+        // `i`: an item at or below the key (or the sentinel before the first item);
+        // `j`: an item above it (or the end of the directory)
+        let (mut i, mut j);
+        match compare(key, 1, item.key, item.component) {
+            Equal => return Ok((hint, true)),
+            Less => {
+                j = hint;
+                let mut step = D2;
+                loop {
+                    if j < DIR_START + step {
+                        i = DIR_START - D2;
+                        break;
+                    }
+                    let probe = j - step;
+                    let it = leaf_item(p, probe)?;
+                    match compare(key, 1, it.key, it.component) {
+                        Equal => return Ok((probe, true)),
+                        Greater => {
+                            i = probe;
+                            break;
+                        }
+                        Less => {
+                            j = probe;
+                            step *= 2;
+                        }
+                    }
+                }
+            }
+            Greater => {
+                i = hint;
+                let mut step = D2;
+                loop {
+                    let probe = i + step;
+                    if probe >= dir_end {
+                        j = dir_end;
+                        break;
+                    }
+                    let it = leaf_item(p, probe)?;
+                    match compare(key, 1, it.key, it.component) {
+                        Equal => return Ok((probe, true)),
+                        Less => {
+                            j = probe;
+                            break;
+                        }
+                        Greater => {
+                            i = probe;
+                            step *= 2;
+                        }
+                    }
+                }
+            }
+        }
+        Self::bisect_leaf(p, key, i, j)
+    }
+
+    /// Bisect between `i` (at or below `key`, or the sentinel before the first item) and
+    /// `j` (above it, or the end of the directory).
+    fn bisect_leaf(p: &[u8], key: &[u8], mut i: usize, mut j: usize) -> Result<(usize, bool)> {
         let mut exact = false;
         while j - i > D2 {
             let k = i + ((j - i) / (D2 * 2)) * D2;

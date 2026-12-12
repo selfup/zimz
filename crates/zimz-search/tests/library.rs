@@ -712,6 +712,20 @@ fn health_reports_indexes_caches_and_failures() {
     assert!(a.cluster_decodes <= a.cluster_cache.misses, "{a:?}");
     assert!(a.cluster_cache.entries as u64 <= a.cluster_decodes, "{a:?}");
     assert!(a.dirent_cache.misses > 0, "{a:?}");
+    // one cluster pool serves every archive: its budget is the configured total, and what
+    // it holds is exactly what the archives report holding
+    let held: usize = lib
+        .slots()
+        .iter()
+        .map(|s| s.archive().stats().cached_bytes)
+        .sum();
+    assert_eq!(r.cluster_pool.bytes, held, "{:?}", r.cluster_pool);
+    assert_eq!(
+        r.cluster_pool.budget_bytes,
+        lib.config().cluster_cache_bytes
+    );
+    assert!(r.cluster_pool.bytes <= r.cluster_pool.budget_bytes);
+    assert!(r.cluster_pool.clusters >= a.cluster_cache.entries);
     assert!(
         a.dirent_cache.entries as u64 <= a.dirent_cache.misses,
         "{a:?}"

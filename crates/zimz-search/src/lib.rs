@@ -28,7 +28,9 @@ pub use article::{
 pub use catalog::{ArchiveInfo, Mode};
 pub use context::{ContextRequest, ContextResponse, Excerpt, render_markdown};
 pub use error::{Error, Result};
-pub use health::{ArchiveHealth, CacheStats, HealthRequest, HealthResponse, Verify};
+pub use health::{
+    ArchiveHealth, CacheStats, ClusterPoolStats, HealthRequest, HealthResponse, Verify,
+};
 pub use library::{
     ExtractCacheStats, Library, LibraryConfig, Resolved, ScanFailure, Slot, discover_files,
 };

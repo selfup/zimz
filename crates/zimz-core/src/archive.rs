@@ -13,7 +13,9 @@ use std::sync::{Arc, OnceLock};
 
 use md5::{Digest, Md5};
 
-use crate::cache::{ClusterCache, DirentCache, StreamedClusters};
+use crate::cache::{
+    ClusterCache, ClusterPool, DirentCache, Entry, Flights, LeadGuard, StreamedClusters,
+};
 use crate::cluster::{
     ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, read_cluster,
     read_cluster_blob, read_cluster_blob_size,
@@ -29,8 +31,12 @@ use crate::{Error, Result};
 /// Tunables for [`Archive::open_with`].
 #[derive(Debug, Clone)]
 pub struct OpenConfig {
-    /// Byte budget for decoded clusters kept in memory.
+    /// Byte budget for decoded clusters kept in memory by this archive alone. Ignored when
+    /// `cluster_pool` is set.
     pub cluster_cache_bytes: usize,
+    /// A cache shared with other archives; the pool's own budget then bounds all of them
+    /// together.
+    pub cluster_pool: Option<ClusterPool>,
     /// Number of parsed directory entries kept in memory.
     pub dirent_cache_entries: usize,
     /// Refuse to decompress a single cluster beyond this size.
@@ -46,6 +52,7 @@ impl Default for OpenConfig {
     fn default() -> Self {
         Self {
             cluster_cache_bytes: 256 << 20,
+            cluster_pool: None,
             dirent_cache_entries: 4096,
             max_cluster_bytes: 2 << 30,
             lookup_bucket: 4096,
@@ -153,6 +160,9 @@ pub struct ArchiveStats {
     pub cluster_misses: u64,
     /// Clusters decoded in full (and cached).
     pub cluster_decodes: u64,
+    /// Cache misses that waited for another thread's decode of the same cluster instead
+    /// of decoding it again.
+    pub cluster_coalesced: u64,
     /// Blobs read out of a compressed cluster without decoding or keeping all of it.
     pub blob_streams: u64,
     /// Clusters in the cache now.
@@ -167,6 +177,17 @@ pub struct ArchiveStats {
     pub cached_dirents: usize,
 }
 
+/// What a thread that missed the cluster cache should do next; see `Archive::coalesce`.
+enum Coalesced<'a> {
+    /// The cluster is cached now.
+    Cached(Arc<ClusterData>),
+    /// Nobody else is on it: decode, holding the guard until the result is cached.
+    Decode(LeadGuard<'a>),
+    /// Another thread's decode finished without caching the cluster (it failed, or it
+    /// only streamed one blob): go on alone.
+    Retry,
+}
+
 /// An opened ZIM archive. Cheap to share behind an `Arc`; all methods take `&self`.
 pub struct Archive {
     source: Box<dyn Source>,
@@ -176,6 +197,8 @@ pub struct Archive {
     dirents: DirentCache,
     clusters: ClusterCache,
     streamed: StreamedClusters,
+    flights: Flights,
+    cluster_coalesced: AtomicU64,
     cluster_decodes: AtomicU64,
     blob_streams: AtomicU64,
     config: OpenConfig,
@@ -295,8 +318,13 @@ impl Archive {
             mimes,
             title_index: TitleIndex::None,
             dirents: DirentCache::new(config.dirent_cache_entries),
-            clusters: ClusterCache::new(config.cluster_cache_bytes),
+            clusters: match &config.cluster_pool {
+                Some(pool) => ClusterCache::in_pool(pool),
+                None => ClusterCache::new(config.cluster_cache_bytes),
+            },
             streamed: StreamedClusters::new(),
+            flights: Flights::new(),
+            cluster_coalesced: AtomicU64::new(0),
             cluster_decodes: AtomicU64::new(0),
             blob_streams: AtomicU64::new(0),
             config,
@@ -421,6 +449,7 @@ impl Archive {
             cluster_hits,
             cluster_misses,
             cluster_decodes: self.cluster_decodes.load(AtomicOrdering::Relaxed),
+            cluster_coalesced: self.cluster_coalesced.load(AtomicOrdering::Relaxed),
             blob_streams: self.blob_streams.load(AtomicOrdering::Relaxed),
             cached_clusters,
             cached_bytes,
@@ -688,12 +717,41 @@ impl Archive {
         self.load_cluster(index)
     }
 
-    /// Decode a cluster and cache it, without looking in the cache first.
+    /// Decode a cluster and cache it, after a miss. Threads that miss on the same cluster
+    /// together share one decode; if it fails, the next waiter retries it.
     fn load_cluster(&self, index: u32) -> Result<Arc<ClusterData>> {
-        let offset = self.cluster_offset(index)?;
-        let cfg = self.cluster_read_config();
-        let data = read_cluster(self.source.as_ref(), index, offset, &cfg)?;
-        Ok(self.cache_cluster(data))
+        loop {
+            match self.coalesce(index) {
+                Coalesced::Cached(data) => return Ok(data),
+                Coalesced::Decode(_lead) => {
+                    let offset = self.cluster_offset(index)?;
+                    let cfg = self.cluster_read_config();
+                    let data = read_cluster(self.source.as_ref(), index, offset, &cfg)?;
+                    return Ok(self.cache_cluster(data));
+                }
+                Coalesced::Retry => {}
+            }
+        }
+    }
+
+    /// Before decoding `index` after a cache miss: lead the decode, or wait for the
+    /// thread that already is.
+    fn coalesce(&self, index: u32) -> Coalesced<'_> {
+        match self.flights.enter(index) {
+            Entry::Lead(guard) => match self.clusters.peek(index) {
+                // decoded and cached between our miss and our turn
+                Some(data) => Coalesced::Cached(data),
+                None => Coalesced::Decode(guard),
+            },
+            Entry::Follow(flight) => {
+                flight.wait();
+                self.cluster_coalesced.fetch_add(1, AtomicOrdering::Relaxed);
+                match self.clusters.peek(index) {
+                    Some(data) => Coalesced::Cached(data),
+                    None => Coalesced::Retry,
+                }
+            }
+        }
     }
 
     /// One blob of a cluster. A compressed cluster that is not cached is decoded only up
@@ -703,20 +761,29 @@ impl Archive {
         let data = match self.clusters.get(cluster) {
             Some(data) => data,
             None if self.streamed.take(cluster) => self.load_cluster(cluster)?,
-            None => {
-                let offset = self.cluster_offset(cluster)?;
-                let cfg = self.cluster_read_config();
-                match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
-                    StreamedBlob::Blob(bytes) => {
-                        self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
-                        self.streamed.mark(cluster);
-                        return Ok(Blob {
-                            inner: BlobInner::Borrowed(Cow::Owned(bytes)),
-                        });
+            None => match self.coalesce(cluster) {
+                Coalesced::Cached(data) => data,
+                other => {
+                    // held until the cluster is cached (or the read is done), so that
+                    // threads wanting the same cluster wait instead of decoding it again
+                    let _lead = match other {
+                        Coalesced::Decode(guard) => Some(guard),
+                        _ => None,
+                    };
+                    let offset = self.cluster_offset(cluster)?;
+                    let cfg = self.cluster_read_config();
+                    match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
+                        StreamedBlob::Blob(bytes) => {
+                            self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
+                            self.streamed.mark(cluster);
+                            return Ok(Blob {
+                                inner: BlobInner::Borrowed(Cow::Owned(bytes)),
+                            });
+                        }
+                        StreamedBlob::Cluster(data) => self.cache_cluster(data),
                     }
-                    StreamedBlob::Cluster(data) => self.cache_cluster(data),
                 }
-            }
+            },
         };
         let (start, end) = data.blob_range(blob).ok_or_else(|| {
             Error::corrupt(format!("blob {blob} does not exist in cluster {cluster}"))
@@ -749,6 +816,15 @@ impl Archive {
                 .blob_size(b)
                 .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")));
         }
+        let _lead = match self.coalesce(c) {
+            Coalesced::Cached(data) => {
+                return data.blob_size(b).ok_or_else(|| {
+                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
+                });
+            }
+            Coalesced::Decode(guard) => Some(guard),
+            Coalesced::Retry => None,
+        };
         let offset = self.cluster_offset(c)?;
         let cfg = self.cluster_read_config();
         match read_cluster_blob_size(self.source.as_ref(), c, offset, b, &cfg)? {

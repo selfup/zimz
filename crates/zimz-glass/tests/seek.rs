@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use zimz_glass::GlassDb;
 use zimz_glass::table::{Cursor, descents};
 use zimz_glass::version::TableKind;
+use zimz_glass::work;
 
 const FIXTURE: &str = "wikipedia_en_climate_change_mini_2024-06.zim";
 
@@ -136,16 +137,37 @@ fn seeking_nearby_keys_does_not_descend_every_time() {
 
     let mut c = db.cursor(TableKind::Position);
     let before = descents();
-    for k in &keys {
-        assert!(c.seek(k).unwrap());
-    }
+    let ((), seek_work) = work::measure(|| {
+        for k in &keys {
+            assert!(c.seek(k).unwrap());
+        }
+    });
     let seek_descents = descents() - before;
 
     let before = descents();
-    for k in &keys {
-        assert!(db.cursor(TableKind::Position).find_entry(k).unwrap());
-    }
+    let ((), find_work) = work::measure(|| {
+        for k in &keys {
+            assert!(db.cursor(TableKind::Position).find_entry(k).unwrap());
+        }
+    });
     let find_descents = descents() - before;
+
+    // galloping from the cursor's position: the next key is a step or two away, so a
+    // sequential scan needs a handful of comparisons per key where a descent needs a
+    // bisection at every level
+    assert!(
+        seek_work.compares * 3 < find_work.compares,
+        "{} comparisons for {} sequential keys (find_entry: {})",
+        seek_work.compares,
+        keys.len(),
+        find_work.compares
+    );
+    assert!(
+        seek_work.compares < 6 * keys.len() as u64,
+        "{} comparisons for {} sequential keys",
+        seek_work.compares,
+        keys.len()
+    );
 
     assert_eq!(find_descents, keys.len() as u64);
     assert!(

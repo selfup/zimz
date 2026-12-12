@@ -44,7 +44,8 @@ or in `.mcp.json`:
 ```
 
 Options: `--zim-dir` (repeatable, recursive; `--no-recursive` to stay flat), `--zim FILE`,
-`--cluster-cache-mb` (default 256, shared by all archives), `--extract-cache-mb` (64),
+`--cluster-cache-mb` (default 256: one pool for all archives, so a busy archive can use what the idle ones are not),
+`--extract-cache-mb` (64), `--max-concurrent-calls` (default: one per CPU core; further tool calls wait their turn, which bounds memory under load),
 `--priority 'wikipedia_*=2'` (ranking weight per archive glob). Logs go to stderr;
 `ZIMZ_LOG=debug` for more.
 
