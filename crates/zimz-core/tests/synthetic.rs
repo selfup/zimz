@@ -564,6 +564,76 @@ fn cluster_cache_respects_its_byte_budget() {
     }
 }
 
+/// A cold read of a blob in the first half of a compressed cluster stops decoding at the
+/// end of the blob and keeps nothing; the next read from that cluster caches all of it.
+#[cfg(feature = "zstd-c")]
+#[test]
+fn early_blobs_are_streamed_and_the_second_read_caches_the_cluster() {
+    let mut b = ZimBuilder::new_scheme();
+    b.codec = Codec::Zstd;
+    b.cluster_limit = 1 << 20;
+    let body = |i: usize| format!("{i:04}").repeat(300);
+    for i in 0..40 {
+        b = b.html(&format!("P{i:02}"), &format!("P{i:02}"), &body(i));
+    }
+    let bytes = b.build();
+    let a = open_bytes_with(bytes, OpenConfig::default()).unwrap();
+    let page = |a: &zimz_core::Archive, i: usize| {
+        let e = a.entry_by_path(b'C', &format!("P{i:02}")).unwrap().unwrap();
+        a.item_data(&e).unwrap().into_vec()
+    };
+    let expect = |i: usize| {
+        let got = page(&a, i);
+        assert!(
+            got.ends_with(format!("{}</body></html>", body(i)).as_bytes()),
+            "page {i}"
+        );
+    };
+
+    let before = a.cluster_cache_stats().0;
+    expect(1);
+    assert_eq!(
+        a.cluster_cache_stats().0,
+        before,
+        "early blob: nothing kept"
+    );
+    expect(2);
+    assert_eq!(
+        a.cluster_cache_stats().0,
+        before + 1,
+        "second read caches the cluster"
+    );
+    for i in 0..40 {
+        expect(i);
+    }
+    assert_eq!(a.cluster_cache_stats().0, before + 1);
+}
+
+/// A blob in the second half decodes the whole cluster on the first read and caches it.
+#[cfg(feature = "zstd-c")]
+#[test]
+fn late_blobs_cache_the_cluster_at_once() {
+    let mut b = ZimBuilder::new_scheme();
+    b.codec = Codec::Zstd;
+    b.cluster_limit = 1 << 20;
+    for i in 0..40 {
+        b = b.html(
+            &format!("P{i:02}"),
+            &format!("P{i:02}"),
+            &format!("{i:04}").repeat(300),
+        );
+    }
+    let a = open_bytes_with(b.build(), OpenConfig::default()).unwrap();
+    let before = a.cluster_cache_stats().0;
+    let e = a.entry_by_path(b'C', "P39").unwrap().unwrap();
+    assert!(
+        a.item_data(&e)
+            .unwrap()
+            .ends_with(format!("{}</body></html>", "0039".repeat(300)).as_bytes())
+    );
+    assert_eq!(a.cluster_cache_stats().0, before + 1);
+}
+
 #[cfg(feature = "zstd-c")]
 #[test]
 fn oversized_compressed_cluster_is_rejected() {

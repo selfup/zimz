@@ -13,8 +13,10 @@ use std::sync::{Arc, OnceLock};
 
 use md5::{Digest, Md5};
 
-use crate::cache::{ClusterCache, DirentCache};
-use crate::cluster::{ClusterData, ClusterReadConfig, Compression, read_cluster};
+use crate::cache::{ClusterCache, DirentCache, StreamedClusters};
+use crate::cluster::{
+    ClusterData, ClusterReadConfig, Compression, StreamedBlob, read_cluster, read_cluster_blob,
+};
 use crate::dirent::{Dirent, DirentKind, REDIRECT_HOP_LIMIT, split_long_path};
 use crate::header::{HEADER_SIZE, Header};
 use crate::metadata::{IllustrationInfo, parse_counter};
@@ -149,6 +151,7 @@ pub struct Archive {
     title_index: TitleIndex,
     dirents: DirentCache,
     clusters: ClusterCache,
+    streamed: StreamedClusters,
     config: OpenConfig,
     path_grid: OnceLock<Option<LookupGrid>>,
     title_grid: OnceLock<Option<LookupGrid>>,
@@ -267,6 +270,7 @@ impl Archive {
             title_index: TitleIndex::None,
             dirents: DirentCache::new(config.dirent_cache_entries),
             clusters: ClusterCache::new(config.cluster_cache_bytes),
+            streamed: StreamedClusters::new(),
             config,
             path_grid: OnceLock::new(),
             title_grid: OnceLock::new(),
@@ -612,23 +616,51 @@ impl Archive {
         Compression::from_info_byte(self.source.slice(offset, 1)?[0])
     }
 
+    fn cluster_read_config(&self) -> ClusterReadConfig {
+        ClusterReadConfig {
+            max_decompressed: self.config.max_cluster_bytes,
+            max_blobs: u64::from(self.header.entry_count),
+        }
+    }
+
+    fn cache_cluster(&self, data: ClusterData) -> Arc<ClusterData> {
+        let data = Arc::new(data);
+        self.clusters.insert(data.index(), data.clone());
+        data
+    }
+
     /// The decoded cluster (cached).
     pub fn cluster(&self, index: u32) -> Result<Arc<ClusterData>> {
         if let Some(c) = self.clusters.get(index) {
             return Ok(c);
         }
         let offset = self.cluster_offset(index)?;
-        let cfg = ClusterReadConfig {
-            max_decompressed: self.config.max_cluster_bytes,
-            max_blobs: u64::from(self.header.entry_count),
-        };
-        let data = Arc::new(read_cluster(self.source.as_ref(), index, offset, &cfg)?);
-        self.clusters.insert(index, data.clone());
-        Ok(data)
+        let cfg = self.cluster_read_config();
+        let data = read_cluster(self.source.as_ref(), index, offset, &cfg)?;
+        Ok(self.cache_cluster(data))
     }
 
+    /// One blob of a cluster. A compressed cluster that is not cached is decoded only up
+    /// to the end of the blob, and not kept; the next read from the same cluster decodes
+    /// and caches all of it (see [`StreamedClusters`]).
     pub fn blob(&self, cluster: u32, blob: u32) -> Result<Blob<'_>> {
-        let data = self.cluster(cluster)?;
+        let data = match self.clusters.get(cluster) {
+            Some(data) => data,
+            None if self.streamed.take(cluster) => self.cluster(cluster)?,
+            None => {
+                let offset = self.cluster_offset(cluster)?;
+                let cfg = self.cluster_read_config();
+                match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
+                    StreamedBlob::Blob(bytes) => {
+                        self.streamed.mark(cluster);
+                        return Ok(Blob {
+                            inner: BlobInner::Borrowed(Cow::Owned(bytes)),
+                        });
+                    }
+                    StreamedBlob::Cluster(data) => self.cache_cluster(data),
+                }
+            }
+        };
         let (start, end) = data.blob_range(blob).ok_or_else(|| {
             Error::corrupt(format!("blob {blob} does not exist in cluster {cluster}"))
         })?;

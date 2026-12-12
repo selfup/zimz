@@ -19,48 +19,60 @@ const ZSTD_MAX_WINDOW: u64 = 1 << 27;
 #[cfg(any(feature = "xz-c", feature = "xz-pure"))]
 const XZ_MEM_LIMIT: u64 = 128 << 20;
 
-pub(crate) fn decode_to_vec(
+/// Build the decoder for `compression` over `reader` and hand it to `f`. The decoder
+/// stops at the end of the first frame/stream; `f` may stop reading sooner.
+pub(crate) fn with_decoder<T>(
     compression: Compression,
     reader: impl Read,
-    limit: u64,
-) -> Result<Vec<u8>> {
+    f: impl FnOnce(&mut dyn Read) -> Result<T>,
+) -> Result<T> {
     match compression {
-        Compression::None => read_limited(reader, limit),
+        Compression::None => {
+            let mut reader = reader;
+            f(&mut reader)
+        }
         // Cargo features are additive. Prefer the native backend when both are enabled.
         #[cfg(feature = "zstd-pure")]
         Compression::Zstd if !cfg!(feature = "zstd-c") => {
-            let decoder = ruzstd::decoding::StreamingDecoder::new_with_max_window_size(
+            let mut decoder = ruzstd::decoding::StreamingDecoder::new_with_max_window_size(
                 reader,
                 ZSTD_MAX_WINDOW,
             )
             .map_err(|e| Error::Decode(e.to_string()))?;
-            read_limited(decoder, limit)
+            f(&mut decoder)
         }
         #[cfg(feature = "zstd-c")]
         Compression::Zstd => {
             let decoder = zstd::stream::read::Decoder::new(reader)
                 .map_err(|e| Error::Decode(e.to_string()))?;
-            read_limited(decoder.single_frame(), limit)
+            f(&mut decoder.single_frame())
         }
         #[cfg(feature = "xz-pure")]
         Compression::Xz if !cfg!(feature = "xz-c") => {
             let limit_kb = (XZ_MEM_LIMIT >> 10) as u32;
-            read_limited(
-                lzma_rust2::XzReader::new_mem_limit(reader, false, limit_kb),
-                limit,
-            )
+            f(&mut lzma_rust2::XzReader::new_mem_limit(
+                reader, false, limit_kb,
+            ))
         }
         #[cfg(feature = "xz-c")]
         Compression::Xz => {
             let stream = liblzma::stream::Stream::new_stream_decoder(XZ_MEM_LIMIT, 0)
                 .map_err(|e| Error::Decode(e.to_string()))?;
-            read_limited(liblzma::read::XzDecoder::new_stream(reader, stream), limit)
+            f(&mut liblzma::read::XzDecoder::new_stream(reader, stream))
         }
         other => Err(Error::UnsupportedCompression(other.code())),
     }
 }
 
-fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn decode_to_vec(
+    compression: Compression,
+    reader: impl Read,
+    limit: u64,
+) -> Result<Vec<u8>> {
+    with_decoder(compression, reader, |r| read_limited(r, limit))
+}
+
+pub(crate) fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     reader
         .take(limit.saturating_add(1))

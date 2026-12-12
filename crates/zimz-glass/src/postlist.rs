@@ -307,6 +307,11 @@ impl<'a> PostList<'a> {
             return Ok(true);
         }
         if desired > self.last_did_in_chunk {
+            if self.is_last_chunk {
+                // nothing at or after `desired`; no need to search the tree to find out
+                self.at_end = true;
+                return Ok(false);
+            }
             self.move_to_chunk_containing(desired)?;
             if self.at_end {
                 return Ok(false);

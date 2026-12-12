@@ -22,6 +22,7 @@ use crate::analyzer::{Analyzer, is_wordchar};
 use crate::db::GlassDb;
 use crate::position::{decode_positions, make_key as position_key};
 use crate::postlist::PostList;
+use crate::table::Cursor;
 use crate::version::TableKind;
 use crate::{Error, Result};
 
@@ -237,11 +238,28 @@ fn phrase_matches(poslists: &[Vec<u32>], window: u32) -> bool {
     }
 }
 
-fn positions(db: &GlassDb<'_>, did: u32, term: &str) -> Result<Option<Vec<u32>>> {
-    let key = position_key(term.as_bytes(), did);
-    match db.cursor(TableKind::Position).get_exact(&key)? {
-        Some(tag) => Ok(Some(decode_positions(&tag)?)),
-        None => Ok(None),
+/// Position lists of one term. Candidates arrive in docid order and position keys sort by
+/// term then docid, so successive lookups usually land in the leaf block the cursor is
+/// already on instead of descending from the root each time.
+struct PositionReader<'a> {
+    cursor: Cursor<'a>,
+    term: Vec<u8>,
+}
+
+impl<'a> PositionReader<'a> {
+    fn new(db: &GlassDb<'a>, term: &str) -> Self {
+        Self {
+            cursor: db.cursor(TableKind::Position),
+            term: term.as_bytes().to_vec(),
+        }
+    }
+
+    fn get(&mut self, did: u32) -> Result<Option<Vec<u32>>> {
+        if self.cursor.seek(&position_key(&self.term, did))? {
+            Ok(Some(decode_positions(&self.cursor.tag()?)?))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -335,6 +353,12 @@ pub fn suggest(
             );
         }
     }
+
+    let mut word_positions: Vec<PositionReader<'_>> = phrase_terms
+        .iter()
+        .map(|(w, _)| PositionReader::new(db, w))
+        .collect();
+    let mut anchor_positions = PositionReader::new(db, ANCHOR_TERM);
 
     let mut doclens = db
         .doc_lengths()?
@@ -435,8 +459,8 @@ pub fn suggest(
             if all {
                 let mut poslists = Vec::with_capacity(words.len() + 1);
                 let mut have_positions = true;
-                for (w, _) in &phrase_terms {
-                    match positions(db, did, w)? {
+                for reader in &mut word_positions {
+                    match reader.get(did)? {
                         Some(p) if !p.is_empty() => poslists.push(p),
                         _ => {
                             have_positions = false;
@@ -454,7 +478,7 @@ pub fn suggest(
                         weight += phrase_weight;
                     }
                     if let Some(aw) = anchor_weight
-                        && let Some(anchor_pos) = positions(db, did, ANCHOR_TERM)?
+                        && let Some(anchor_pos) = anchor_positions.get(did)?
                     {
                         let mut anchored = Vec::with_capacity(poslists.len() + 1);
                         anchored.push(anchor_pos);
