@@ -19,5 +19,5 @@ pub use adapter::{Adapter, detect_adapter, extract, extract_html};
 pub use document::{Document, Link, OutlineEntry, Section};
 pub use error::{Error, Result};
 pub use links::LinkTarget;
-pub use render::RenderOptions;
+pub use render::{RenderOptions, strip_bare_images};
 pub use snippet::{Snippet, best_snippet, best_snippet_with};

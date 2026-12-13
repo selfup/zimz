@@ -1,7 +1,7 @@
 nons/wikipedia_en_climate_change_mini_2024-06.zim MwOffliner prefix=false extracted=3832 failed=169 digest=af77c9f568913667
-nons/wikipedia_en_climate_change_mini_2024-06.zim MwOffliner prefix=true extracted=3832 failed=169 digest=5f129d48984ac4e7
-nons/wikipedia_en_climate_change_mini_2024-06.zim Generic prefix=true extracted=3832 failed=169 digest=dd73ddcca08e0f0d
-withns/wikipedia_en_climate_change_mini_2024-06.zim MwOffliner prefix=true extracted=3833 failed=166 digest=3c133db5c320f596
+nons/wikipedia_en_climate_change_mini_2024-06.zim MwOffliner prefix=true extracted=3832 failed=169 digest=6bd2ed6eb0161752
+nons/wikipedia_en_climate_change_mini_2024-06.zim Generic prefix=true extracted=3832 failed=169 digest=9da18e2052a9f2a8
+withns/wikipedia_en_climate_change_mini_2024-06.zim MwOffliner prefix=true extracted=3833 failed=166 digest=d974031048ccded9
 nons/wikibooks_be_all_nopic_2017-02.zim Generic prefix=false extracted=75 failed=42 digest=816d3e7cf86eea6e
 nons/wikibooks_be_all_nopic_2017-02.zim DevDocs prefix=true extracted=75 failed=42 digest=ee3cf1f84806ee08
 nons/wikibooks_be_all_nopic_2017-02.zim MwOffliner prefix=true extracted=75 failed=42 digest=695923b632451b6a

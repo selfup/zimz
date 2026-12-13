@@ -18,6 +18,7 @@ pub mod error;
 pub mod find;
 pub mod fusion;
 pub mod health;
+pub mod image;
 pub mod library;
 pub mod search;
 pub mod suggest;
@@ -33,6 +34,7 @@ pub use find::{FindMatch, FindRequest, FindResponse};
 pub use health::{
     ArchiveHealth, CacheStats, ClusterPoolStats, HealthRequest, HealthResponse, Verify,
 };
+pub use image::{ImageKind, ImageRequest, ImageResponse};
 pub use library::{
     ExtractCacheStats, Library, LibraryConfig, Resolved, ScanFailure, Slot, discover_files,
 };

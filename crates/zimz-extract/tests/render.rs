@@ -262,3 +262,132 @@ fn old_mwoffliner_reference_markers_are_pruned() {
     let d = extract_html(html, Adapter::MwOffliner, None, &opts());
     assert_eq!(d.markdown, "Chest pain radiating.\n");
 }
+
+#[test]
+fn image_sources_link_archive_images_by_citation() {
+    let html = r#"<p><img src="../I/A b.jpg.webp" alt="A chart"> <img src="I/c%20d.png"> <img src="https://x.org/e.png" alt="Remote"> <img src="data:image/png;base64,AAAA" alt="Inline"> <img src="f.png" alt="" width="12"> <img src="g.png" width="640" height="480"></p>"#;
+    let with = |image_sources, link_prefix| {
+        let o = RenderOptions {
+            base_namespace: b'C',
+            base_path: "Dir/Page",
+            new_scheme: true,
+            link_prefix,
+            image_sources,
+        };
+        extract_html(html, Adapter::Generic, None, &o)
+    };
+
+    // Archive images (named or not) become `![alt](zim://…)`; others keep only their alt.
+    let d = with(true, Some("zim://wiki/"));
+    assert_eq!(
+        d.markdown.trim(),
+        "![A chart](zim://wiki/I/A%20b.jpg.webp) ![](zim://wiki/Dir/I/c%20d.png) ![Remote] \
+         ![Inline] ![](zim://wiki/Dir/g.png)"
+    );
+    // Without alt text a picture is not text: plain output shows only the alt texts.
+    assert_eq!(d.text.trim(), "A chart Remote Inline");
+
+    // Old archives name the namespace in the path: `../I/` from `A/Page` is `I/`.
+    let o = RenderOptions {
+        base_namespace: b'A',
+        base_path: "Page",
+        new_scheme: false,
+        link_prefix: Some("zim://wiki/"),
+        image_sources: true,
+    };
+    let d = extract_html(
+        r#"<img src="../I/A b.jpg.webp" alt="A chart">"#,
+        Adapter::Generic,
+        None,
+        &o,
+    );
+    assert_eq!(d.markdown.trim(), "![A chart](zim://wiki/I/A%20b.jpg.webp)");
+
+    // No prefix or no option: the Markdown is what it was before images had sources.
+    for d in [with(false, Some("zim://wiki/")), with(true, None)] {
+        assert_eq!(d.markdown.trim(), "![A chart] ![Remote] ![Inline]");
+    }
+}
+
+#[test]
+fn math_images_never_get_a_destination() {
+    let html =
+        r#"<p><img class="mwe-math-fallback-image-inline tex" alt="e^x" src="m/5cff.png"></p>"#;
+    let o = RenderOptions {
+        image_sources: true,
+        ..opts()
+    };
+    let d = extract_html(html, Adapter::MwOffliner, None, &o);
+    assert_eq!(d.markdown.trim(), "![e^x]");
+}
+
+#[test]
+fn only_pictures_of_content_size_are_linked_without_alt_text() {
+    let linked = |attrs: &str| {
+        let html = format!(r#"<p><img src="x.png" {attrs}></p>"#);
+        let o = RenderOptions {
+            image_sources: true,
+            ..opts()
+        };
+        extract_html(&html, Adapter::Generic, None, &o)
+            .markdown
+            .contains("![](zim://wiki/x.png)")
+    };
+    assert!(linked(""), "no declared size: assume content");
+    assert!(linked(r#"width="32" height="32""#));
+    assert!(linked(r#"width="640""#));
+    assert!(
+        !linked(r#"width="31" height="640""#),
+        "one small side is an icon"
+    );
+    assert!(!linked(r#"height="16""#));
+    assert!(linked(r#"width="wide""#), "an unparsable size says nothing");
+    // a named picture is linked whatever its size: the author chose to describe it
+    let o = RenderOptions {
+        image_sources: true,
+        ..opts()
+    };
+    let d = extract_html(
+        r#"<img src="x.png" alt="Dot" width="8">"#,
+        Adapter::Generic,
+        None,
+        &o,
+    );
+    assert_eq!(d.markdown.trim(), "![Dot](zim://wiki/x.png)");
+}
+
+#[test]
+fn strip_bare_images_removes_only_unnamed_links_and_tidies_around_them() {
+    use zimz_extract::strip_bare_images as strip;
+    // nothing to do: borrowed, identical
+    let plain = "A ![named](zim://a/b) and [link](zim://a/c).";
+    assert!(matches!(strip(plain), std::borrow::Cow::Borrowed(s) if s == plain));
+    assert_eq!(strip("A ![](zim://a/x.png) B"), "A B");
+    assert_eq!(strip("A![](zim://a/x.png)B"), "AB");
+    assert_eq!(strip("End ![](zim://a/x.png)"), "End ");
+    assert_eq!(strip("![](zim://a/x.png) start"), " start");
+    assert_eq!(strip("![](zim://a/x%28y%29.png)![](zim://a/z.png)"), "");
+    // a link alone on its line closes the gap it leaves
+    assert_eq!(
+        strip("Before\n\n![](zim://a/x.png)\n\nAfter"),
+        "Before\n\nAfter"
+    );
+    assert_eq!(strip("![](zim://a/x.png)\n\nAfter"), "After");
+    // an unclosed opener is text, and the rest of the line is kept
+    assert_eq!(
+        strip("Odd ![]( not a link\nnext ![](zim://a/y)"),
+        "Odd ![]( not a link\nnext "
+    );
+    // the Markdown the renderer writes round-trips
+    let o = RenderOptions {
+        image_sources: true,
+        ..opts()
+    };
+    let d = extract_html(
+        r#"<p>One</p><p><img src="a.png"></p><p>Two <img src="b.png"> three</p>"#,
+        Adapter::Generic,
+        None,
+        &o,
+    );
+    assert_eq!(strip(&d.markdown).trim(), "One\n\nTwo three");
+}

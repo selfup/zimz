@@ -407,6 +407,16 @@ impl Library {
             return raw_article(slot, resolved, req, uri, fragment.is_some());
         }
 
+        if let Some(mime) = slot
+            .archive()
+            .mime_type(&resolved.dirent)
+            .filter(|m| m.starts_with("image/"))
+        {
+            return Err(Error::Invalid(format!(
+                "{} is an image ({mime}), not an article; use read_image to look at it",
+                resolved.path
+            )));
+        }
         let doc = self.document(idx, &resolved.dirent)?;
         let selected = selected_section(&doc, req.section.as_deref(), fragment, is_citation)?;
         let passages = read_passages(&doc, &uri, req)?;

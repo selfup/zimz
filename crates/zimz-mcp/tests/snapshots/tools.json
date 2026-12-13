@@ -1426,6 +1426,97 @@
     }
   },
   {
+    "name": "read_image",
+    "title": "Read image",
+    "description": "Fetch one image from an archive so you can look at it. Articles reference images as `![alt](zim://archive/path)`; pass that destination as `path` (no `archive` needed). Returns PNG, JPEG, GIF or WebP as an image, and SVG as its markup. Call it only when the picture matters (a chart, diagram, map or photo the text does not describe); the alt text and surrounding article often suffice. Images over `max_bytes` (default 2 MiB, at most 10 MiB) are refused with their size.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "archive": {
+          "default": "",
+          "description": "Archive name. Optional when `path` is a `zim://` citation; if both are given they\nmust name the same archive.",
+          "type": "string"
+        },
+        "max_bytes": {
+          "default": 2097152,
+          "description": "Largest image to return, in bytes (default 2 MiB, at most 10 MiB). A larger image\nis not sent; the error says its size.",
+          "format": "uint",
+          "maximum": 10485760,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "The image: the `zim://archive/path` destination of an `![alt](...)` in an article,\nor an entry path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ImageKind": {
+          "description": "How a client receives the bytes.",
+          "oneOf": [
+            {
+              "const": "raster",
+              "description": "A raster image (PNG, JPEG, GIF or WebP) for an image content block.",
+              "type": "string"
+            },
+            {
+              "const": "svg",
+              "description": "SVG, which is text: a model can read the markup.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "archive": {
+          "type": "string"
+        },
+        "bytes": {
+          "description": "Size of the image in bytes.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ImageKind"
+        },
+        "mime": {
+          "description": "Media type without parameters, e.g. `image/webp`.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Canonical path of the image (redirects resolved).",
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "archive",
+        "path",
+        "uri",
+        "mime",
+        "kind",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Read image",
+      "readOnlyHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "search",
     "title": "Search archives",
     "description": "Ranked full-text search that returns a list of hits (title, `zim://` citation, snippet) to choose from, with `next_cursor` for more. Use it for \"find pages about X\", comparing sources or paging; to answer a question prefer `context`, which returns the text itself; for a known title `suggest` is cheaper. Words are ANDed and stemmed; quote a phrase (\"borrow checker\") to require that word order. When fewer than a page match every word, partial matches are appended and flagged `partial`. Pass a hit's `uri` as `path` of read_article.",

@@ -2407,6 +2407,7 @@ name = "zimz-mcp"
 version = "0.2.0"
 dependencies = [
  "axum",
+ "base64",
  "http-body-util",
  "rmcp",
  "schemars",

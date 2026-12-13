@@ -105,6 +105,7 @@ async fn tool_list_is_complete_annotated_and_matches_snapshot() {
             "list_archives",
             "outline",
             "read_article",
+            "read_image",
             "search",
             "suggest",
         ]
@@ -428,6 +429,7 @@ async fn every_input_property_is_described_and_limits_are_bounded() {
         ("links", "limit", 500),
         ("find_in_article", "max_matches", 20),
         ("find_in_article", "context_chars", 2000),
+        ("read_image", "max_bytes", 10_485_760),
     ];
     for (tool, field, max) in bounds {
         let t = tools.iter().find(|t| t.name == tool).unwrap();
@@ -901,5 +903,122 @@ async fn resource_reads_are_windowed_and_say_how_to_continue() {
     );
     let huge = read(format!("{uri}?max_chars=99999999999")).await;
     assert!(huge.len() <= 200_000 * 4 + 400);
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn read_image_returns_image_blocks_svg_markup_and_guides_errors() {
+    use base64::Engine as _;
+    let client = connect().await;
+
+    // A raster image: an image content block, with the facts as structured content.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"path": format!("zim://{CLIMATE}/I/Nokia_Battery.jpg.webp")}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    let s = r.structured_content.as_ref().unwrap();
+    assert_eq!(s["mime"], "image/webp");
+    assert_eq!(s["kind"], "raster");
+    assert_eq!(s["path"], "I/Nokia_Battery.jpg.webp");
+    assert_eq!(
+        s["uri"],
+        format!("zim://{CLIMATE}/I/Nokia_Battery.jpg.webp")
+    );
+    assert!(s.get("data").is_none(), "bytes travel as a content block");
+    let image = r.content.iter().find_map(|c| c.as_image()).expect("image");
+    assert_eq!(image.mime_type, "image/webp");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&image.data)
+        .unwrap();
+    assert_eq!(bytes.len() as u64, s["bytes"].as_u64().unwrap());
+    assert!(bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP");
+    assert!(text_of(&r).contains("the image follows"), "{}", text_of(&r));
+
+    // The destination an article shows is accepted as written, percent-encoding included.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"path": format!(
+            "zim://{CLIMATE}/I/Antarctica_%28orthographic_projection%29.svg.png.webp"
+        )}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert_eq!(
+        r.structured_content.as_ref().unwrap()["path"],
+        "I/Antarctica_(orthographic_projection).svg.png.webp"
+    );
+
+    // `archive` plus a path works like for articles, and PNG keeps its media type.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"archive": CLIMATE, "path": "-/favicon"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert_eq!(r.structured_content.as_ref().unwrap()["mime"], "image/png");
+
+    // SVG is text a model can read: no image block, the markup instead.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"archive": CLIMATE, "path": "I/1588998cfcc19dfa85d415410c1b29380d61de79.svg"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    assert!(r.content.iter().all(|c| c.as_image().is_none()));
+    let s = r.structured_content.as_ref().unwrap();
+    assert_eq!(s["mime"], "image/svg+xml", "parameters are dropped");
+    assert_eq!(s["kind"], "svg");
+    assert!(text_of(&r).contains("<svg"), "{}", text_of(&r));
+
+    // Too large: refused with the size and the way out; no bytes are sent.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"archive": CLIMATE, "path": "I/Nokia_Battery.jpg.webp", "max_bytes": 100}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(r.content.iter().all(|c| c.as_image().is_none()));
+    let t = text_of(&r);
+    assert!(
+        t.contains("above max_bytes 100") && t.contains("raise max_bytes"),
+        "{t}"
+    );
+
+    // An article is not an image; the error names the tool to use.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("use read_article"), "{}", text_of(&r));
+
+    // And the other way round: read_article sends an image to read_image.
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "I/Nokia_Battery.jpg.webp"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("use read_image"), "{}", text_of(&r));
+
+    // Missing entries get the same candidate guidance as the other tools.
+    let r = call(
+        &client,
+        "read_image",
+        json!({"archive": CLIMATE, "path": "I/missing.webp"}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(text_of(&r).contains("not found"), "{}", text_of(&r));
     client.cancel().await.unwrap();
 }

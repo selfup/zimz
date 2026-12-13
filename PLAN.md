@@ -4,7 +4,7 @@ Open work only. Phases P0–P4 (core reader, glass reader, extraction, search + 
 streamable HTTP transport, quoted-phrase search and the first optimization rounds (zero-copy
 and reused buffers in suggest, galloping seeks, single-flight cluster decode, early-stop and
 exactly sized cluster decode, extraction speedups, streaming prefix expansions, value-chunk
-reuse, MaxScore for OR queries, the `find_in_article` tool) are done; their notes and
+reuse, MaxScore for OR queries, the `find_in_article` and `read_image` tools) are done; their notes and
 measurements are in `docs/`.
 
 ---
@@ -47,13 +47,9 @@ measurements are in `docs/`.
   pay for building the lookup grid (about 0.5 s, an estimate). Pick one after measuring.
 - A cluster-ordered item iterator with uncached parallel decode, so a full pass decodes
   each cluster once (`decodes == clusters`, same result on 1 and 4 threads).
-- Images over MCP: a tool (and `zim://` resource) that returns an archive's image entry
-  as an MCP image content block, so the agent can look at diagrams, charts, maps and
-  photos in an article. Needs: article Markdown that links each image by its archive path
-  with its alt text (the extraction `image_sources` option exists and is off today);
-  a MIME allowlist (png, jpeg, gif, webp; SVG as text), a size limit with a clear error
-  or a downscale for oversize images, reads through the cluster cache, and schema
-  snapshot and end-to-end tests.
+- Images over MCP, remaining: serve an image `zim://` URI through `resources/read` as a
+  blob (the `read_image` tool covers agents today), and downscale oversize images instead
+  of refusing them (needs an image decoder dependency; measure first).
 - `random_article` tool and MCP prompts/completions.
 - Directory watch and hot reload (`notify`); today new or changed files need a restart.
 
