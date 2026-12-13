@@ -288,6 +288,14 @@ struct Scored {
     weight: f64,
 }
 
+/// A hit that made it into the ranking, before its document data is read.
+struct Picked {
+    docid: u32,
+    weight: f64,
+    title: Vec<u8>,
+    target: Option<Vec<u8>>,
+}
+
 /// libzim-compatible title suggestions for `text`.
 #[allow(clippy::too_many_lines)]
 pub fn suggest(
@@ -328,11 +336,7 @@ pub fn suggest(
     let mut synonym: Option<(Union<'_>, f64)> = None;
     let mut alt: Option<(PostList<'_>, f64)> = None;
     if let Some(p) = partial_word {
-        let mut expansions: Vec<_> = db.terms(p.as_bytes()).collect::<Result<Vec<_>>>()?;
-        if expansions.len() > MAX_PARTIAL_EXPANSION {
-            expansions.sort_by(|a, b| b.term_freq.cmp(&a.term_freq).then(a.term.cmp(&b.term)));
-            expansions.truncate(MAX_PARTIAL_EXPANSION);
-        }
+        let expansions = db.top_terms(p.as_bytes(), MAX_PARTIAL_EXPANSION)?;
         if !expansions.is_empty() {
             let freqs: Vec<u32> = expansions.iter().map(|e| e.term_freq).collect();
             let est = synonym_termfreq_estimate(&freqs, n_docs);
@@ -515,51 +519,63 @@ pub fn suggest(
     // weight descending, then title ascending (bytes), then docid ascending; titles
     // are only fetched for the tie groups that reach the requested window
     matches.sort_by(|a, b| b.weight.total_cmp(&a.weight).then(a.docid.cmp(&b.docid)));
-    let title_slot = db.value_slot("title")?.unwrap_or(0);
-    let target_slot = db.value_slot("targetPath")?;
+    // one metadata read for both slots
+    let slots = db.valuesmap()?;
+    let mut titles = db.value_reader(slots.get("title").copied().unwrap_or(0));
+    let mut targets = slots.get("targetPath").map(|&slot| db.value_reader(slot));
     let want = offset.saturating_add(limit);
-    let mut hits = Vec::new();
+    let mut picked: Vec<Picked> = Vec::new();
     let mut seen: HashSet<Vec<u8>> = HashSet::new();
     let mut i = 0usize;
-    while i < matches.len() && hits.len() < want {
+    while i < matches.len() && picked.len() < want {
         let mut j = i + 1;
         while j < matches.len() && matches[j].weight.to_bits() == matches[i].weight.to_bits() {
             j += 1;
         }
-        let mut group: Vec<(Vec<u8>, u32, f64)> = Vec::with_capacity(j - i);
+        // within a tie group the candidates are in docid order, which is the order the
+        // value readers are cheap in; the group is put in title order afterwards
+        let mut group: Vec<Picked> = Vec::with_capacity(j - i);
         for m in &matches[i..j] {
-            group.push((
-                db.value(m.docid, title_slot)?.unwrap_or_default(),
-                m.docid,
-                m.weight,
-            ));
+            group.push(Picked {
+                docid: m.docid,
+                weight: m.weight,
+                title: titles.get(m.docid)?.map_or_default(<[u8]>::to_vec),
+                target: match targets.as_mut() {
+                    Some(reader) => reader.get(m.docid)?.map(<[u8]>::to_vec),
+                    None => None,
+                },
+            });
         }
-        group.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
-        for (title, docid, weight) in group {
-            if hits.len() >= want {
+        group.sort_by(|a, b| a.title.cmp(&b.title).then(a.docid.cmp(&b.docid)));
+        for p in group {
+            if picked.len() >= want {
                 break;
             }
-            let target = match target_slot {
-                Some(slot) => db.value(docid, slot)?,
-                None => None,
-            };
-            if let Some(t) = &target
+            if let Some(t) = &p.target
                 && !t.is_empty()
                 && !seen.insert(t.clone())
             {
                 continue;
             }
-            hits.push(Suggestion {
-                docid,
-                weight,
-                title: String::from_utf8_lossy(&title).into_owned(),
-                path: db.docdata_string(docid)?.unwrap_or_default(),
-                target_path: target.map(|t| String::from_utf8_lossy(&t).into_owned()),
-            });
+            picked.push(p);
         }
         i = j;
     }
-    let hits = hits.into_iter().skip(offset).take(limit).collect();
+    // only the requested window needs its document data
+    let hits = picked
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .map(|p| {
+            Ok(Suggestion {
+                docid: p.docid,
+                weight: p.weight,
+                title: String::from_utf8_lossy(&p.title).into_owned(),
+                path: db.docdata_string(p.docid)?.unwrap_or_default(),
+                target_path: p.target.map(|t| String::from_utf8_lossy(&t).into_owned()),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok(SuggestionResults { hits, total })
 }
 
