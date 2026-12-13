@@ -1,8 +1,11 @@
 # zimz — Plan
 
 Open work only. Phases P0–P4 (core reader, glass reader, extraction, search + MCP), the
-streamable HTTP transport and quoted-phrase search are done; their notes and measurements
-are in `docs/`.
+streamable HTTP transport, quoted-phrase search and the first optimization rounds (zero-copy
+and reused buffers in suggest, galloping seeks, single-flight cluster decode, early-stop and
+exactly sized cluster decode, extraction speedups, streaming prefix expansions, value-chunk
+reuse, MaxScore for OR queries, the `find_in_article` tool) are done; their notes and
+measurements are in `docs/`.
 
 ---
 
@@ -12,33 +15,46 @@ are in `docs/`.
 - Serving kiwix-serve's HTTP API or UI (MCP + CLI only).
 - Public internet exposure: the HTTP transport is for local and LAN use with a bearer
   token (no TLS, no OAuth; put a reverse proxy in front if needed).
-- Video/image understanding.
+- Video understanding, and running a vision model inside zimz: images are served over
+  MCP and the harness agent's own multimodal model does the understanding (see the
+  Library items).
 
 ---
 
 ## 2. Open items from finished phases
 
 **Performance**
-- Single-word title suggestions on Wikipedia took 75–250 ms against a 20 ms target, because
-  every candidate cost two position-list lookups, each a full descent of the B-tree.
-  Position lookups now reuse the leaf block the cursor is on (`Cursor::seek`), and an
-  exhausted posting list no longer searches the tree to learn that. On the climate fixture
-  "climate" went from 3146 to 318 descents with bit-identical results
-  (`crates/zimz-glass/tests/suggest_work.rs`). To do: time it on Wikipedia and record the
-  numbers. If still over target: read title values through a cached value chunk (deep
-  pagination costs ~2.5 descents per hit) and cap prefixes at two characters in the MCP
-  layer.
-- Early-stop cluster decode is implemented (`read_cluster_blob`: a cold read from the
-  first half of a compressed cluster stops at the end of the blob and caches nothing; a
-  second read from the same cluster, or a blob in the second half, decodes and caches it
-  all). Still to do: re-run `scripts/bench.sh` on Wikipedia and iFixit to confirm that the
-  10–20 % cold-read gap against libzim (`docs/bench-vs-python-libzim.md`) is closed, then
-  update that document.
-- `madvise(RANDOM)` on index regions of large archives.
+- Everything below was measured with deterministic counters (descents, allocations,
+  documents scored) and byte-identical outputs on the fixtures; no wall-clock numbers
+  exist from a large archive yet. To do, on a machine with Wikipedia and iFixit:
+  - time suggestions (`"climate"`, one-letter prefixes, `offset 1000`) against the 20 ms
+    target, and OR-fallback searches with and without MaxScore;
+  - re-run `scripts/bench.sh` to confirm that the 10–20 % cold-read gap against libzim
+    (`docs/bench-vs-python-libzim.md`) is closed, then update that document;
+  - re-run the byte-identical extraction check over the large archive's articles.
+- Suggestions: lazy position verification (read positions only for candidates that can
+  still reach the k-th weight) and `select_nth` instead of a full sort. Matters for one-
+  and two-letter prefixes with many candidates. Needs a differential test against the
+  current implementation and a `position_reads` counter with a budget.
+- `madvise(RANDOM)` on index regions of large archives; measure `blocks_touched` locally,
+  the effect only on the large machine.
+- Possible after measuring on a large archive: a block-max sidecar for posting lists, an
+  FST for term lookup, resumable decode, an allocator swap.
 
 **Library**
 - Lazy open plus a hot-archive LRU (`Library::scan` currently opens every archive up
-  front).
+  front), or the opposite: `Archive::warm()` during the scan so the first query does not
+  pay for building the lookup grid (about 0.5 s, an estimate). Pick one after measuring.
+- A cluster-ordered item iterator with uncached parallel decode, so a full pass decodes
+  each cluster once (`decodes == clusters`, same result on 1 and 4 threads).
+- Images over MCP: a tool (and `zim://` resource) that returns an archive's image entry
+  as an MCP image content block, so the agent can look at diagrams, charts, maps and
+  photos in an article. Needs: article Markdown that links each image by its archive path
+  with its alt text (the extraction `image_sources` option exists and is off today);
+  a MIME allowlist (png, jpeg, gif, webp; SVG as text), a size limit with a clear error
+  or a downscale for oversize images, reads through the cluster cache, and schema
+  snapshot and end-to-end tests.
+- `random_article` tool and MCP prompts/completions.
 - Directory watch and hot reload (`notify`); today new or changed files need a restart.
 
 **Ranking**
@@ -55,15 +71,21 @@ are in `docs/`.
 - Tokenizer/normaliser golden tests generated from Xapian for en/fr/de/es and a CJK sample
   (today's analyzer tests are hand-written).
 - criterion benchmarks: the reader hot paths (open, entry/path/title lookup, cold and
-  cached item reads) are covered by `cargo bench -p zimz-core --bench reader`. Query and
-  extraction benches (`zimz-glass`, `zimz-extract`, `zimz-search`) still only have the
-  `scripts/bench.sh` harness.
+  cached item reads, cold cluster decode by size and codec) are covered by
+  `cargo bench -p zimz-core --bench reader`, and extraction and snippets by
+  `cargo bench -p zimz-extract --bench extract`. Query benches (`zimz-glass`,
+  `zimz-search`) still only have the `scripts/bench.sh` harness.
+- Instruction-count regression suite (Gungraun on Linux CI) and a synthetic Glass writer
+  for larger test indexes; baselines recorded on the large machine.
+- CI hygiene: committed fuzz seeds with a weekly nightly job, Dependabot groups,
+  `deny.toml`, an MSRV job, criterion 0.8.
 - Optional: spot-check ranking against kiwix-serve in Docker
   (`ghcr.io/kiwix/kiwix-tools`, `/search?format=xml`).
 
 ---
 
 ## 3. P5 — `zimz-index` built tier (tantivy) — deferred
+
 Deferred: the embedded indexes cover every HTML page of the wiki-style archives. Worth
 building when JSON-app ZIMs (LibreTexts, YouTube, nautilus, whose embedded full-text
 indexes are near-empty) or real phrase/fuzzy/boolean search become a priority.

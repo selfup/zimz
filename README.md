@@ -29,7 +29,7 @@ reader and the ZIM format handling are derived from xapian-core and libzim
 ## Use with Claude Code (or any MCP client)
 
 ```sh
-cargo install --path crates/zimz-cli          # installs `zimz`
+cargo install --path crates/zimz-cli # installs `zimz`
 claude mcp add zimz -- zimz mcp --zim-dir ~/zims
 ```
 
@@ -52,8 +52,8 @@ Options: `--zim-dir` (repeatable, recursive; `--no-recursive` to stay flat), `--
 ### One shared server over HTTP (local or LAN)
 
 ```sh
-zimz mcp --zim-dir ~/zims --http                       # 127.0.0.1:8765, this machine only
-zimz mcp --zim-dir ~/zims --http 0.0.0.0:8765 --token "$(openssl rand -hex 24)"   # LAN
+zimz mcp --zim-dir ~/zims --http # 127.0.0.1:8765, this machine only
+zimz mcp --zim-dir ~/zims --http 0.0.0.0:8765 --token "$(openssl rand -hex 24)" # LAN
 claude mcp add --transport http zimz http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
@@ -62,6 +62,97 @@ non-loopback bind refuses to start without `--token` (or `ZIMZ_TOKEN`); with a t
 requests must carry `Authorization: Bearer <token>`. `GET /healthz` is open. Put TLS in
 front with a reverse proxy if the network is not trusted. `archive_health` with
 `verify: full` is disabled on HTTP because it reads whole archives.
+
+### Other agents
+
+Every client below starts the same command, `zimz mcp --zim-dir <dir>`, over stdio. Use
+the absolute path of the binary (`which zimz`; `cargo install` puts it in
+`~/.cargo/bin`) for apps that do not inherit your shell's `PATH`, such as the Cursor and
+ChatGPT desktop apps. Replace `/Users/you/zims` with your archive directory. To talk to
+the shared HTTP server above instead, use each client's HTTP form, noted below it.
+
+**Grok Build**
+
+```sh
+grok mcp add zimz -- zimz mcp --zim-dir ~/zims # add --scope project for ./.grok/config.toml
+grok mcp doctor zimz # checks the configuration and the connection
+```
+
+or in `~/.grok/config.toml`:
+
+```toml
+[mcp_servers.zimz]
+command = "zimz"
+args = ["mcp", "--zim-dir", "/Users/you/zims"]
+```
+
+HTTP: `grok mcp add --transport http zimz http://127.0.0.1:8765/mcp --header "Authorization: Bearer ${ZIMZ_TOKEN}"`.
+
+**Cursor**: `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "zimz": { "command": "zimz", "args": ["mcp", "--zim-dir", "/Users/you/zims"] }
+  }
+}
+```
+
+HTTP: `"zimz": { "url": "http://127.0.0.1:8765/mcp", "headers": { "Authorization": "Bearer ${env:ZIMZ_TOKEN}" } }`.
+
+**OpenAI (Codex CLI, and the ChatGPT desktop app, which shares its configuration)**
+
+```sh
+codex mcp add zimz -- zimz mcp --zim-dir ~/zims
+codex mcp list
+```
+
+or in `~/.codex/config.toml` (`.codex/config.toml` for one trusted project):
+
+```toml
+[mcp_servers.zimz]
+command = "zimz"
+args = ["mcp", "--zim-dir", "/Users/you/zims"]
+```
+
+HTTP: `codex mcp add zimz --url http://127.0.0.1:8765/mcp`, then give the token with
+`bearer_token_env_var = "ZIMZ_TOKEN"` in that table. The OpenAI API (the Responses API
+`mcp` tool, the Agents SDK's hosted MCP tool) calls servers from OpenAI's side, so it
+needs an HTTPS URL they can reach; run `zimz mcp --http` behind a TLS proxy with
+`--token`, and never expose it without one. A stdio server on your machine only works
+with the clients above.
+
+**Hermes Agent**: `~/.hermes/config.yaml`, then start `hermes chat`:
+
+```yaml
+mcp_servers:
+  zimz:
+    command: "zimz"
+    args: ["mcp", "--zim-dir", "/Users/you/zims"]
+    timeout: 120
+```
+
+HTTP: `url: "http://127.0.0.1:8765/mcp"` with `headers: { Authorization: "Bearer ${ZIMZ_TOKEN}" }`
+(put `ZIMZ_TOKEN` in `~/.hermes/.env`) in place of `command` and `args`.
+
+**Pi** (pi-agent): Pi 0.99 and later reads `~/.pi/agent/mcp.json` (all projects) and
+`.pi/mcp.json` (one project, after you trust it):
+
+```json
+{
+  "mcpServers": {
+    "zimz": { "command": "zimz", "args": ["mcp", "--zim-dir", "/Users/you/zims"] }
+  }
+}
+```
+
+HTTP: `"zimz": { "url": "http://127.0.0.1:8765/mcp", "headers": { "Authorization": "Bearer <token>" } }`.
+On an older Pi, install the adapter with `pi install npm:pi-mcp-adapter` and put the same
+`mcpServers` block in `.mcp.json` or `~/.config/mcp/mcp.json`; it also reads the files
+above.
+
+After adding it, ask the agent to list the archives (the `list_archives` tool) to
+confirm the connection, then start with `context` as described below.
 
 Queries can quote phrases: `"borrow checker" lifetimes` requires the two words in that
 order somewhere in the article (verified in the extracted text, on top of the usual
@@ -108,29 +199,29 @@ says what must stay unchanged.
 ## Command line
 
 ```sh
-zimz archives --zim-dir ~/zims                   # the catalogue
+zimz archives --zim-dir ~/zims # the catalogue
 zimz search ~/zims "carbon capture" --archive 'wikipedia_*'
 zimz context ~/zims "how does git rebase --onto work"
 zimz suggest ~/zims "photosyn"
-zimz info  file.zim                              # header, metadata, indexes
-zimz ls    file.zim --ns C --prefix Carb
-zimz cat   file.zim Carbon_dioxide               # raw entry
-zimz extract file.zim Carbon_dioxide --outline   # Markdown / text / sections
-zimz search  file.zim "carbon dioxide" -n 5      # one archive's embedded index
-zimz check   file.zim --checksum
+zimz info file.zim # header, metadata, indexes
+zimz ls file.zim --ns C --prefix Carb
+zimz cat file.zim Carbon_dioxide # raw entry
+zimz extract file.zim Carbon_dioxide --outline # Markdown / text / sections
+zimz search file.zim "carbon dioxide" -n 5 # one archive's embedded index
+zimz check file.zim --checksum
 ```
 
 ## Development
 
 ```sh
-scripts/fetch-fixtures.sh            # openzim/zim-testing-suite samples (gitignored; needs uv)
-cargo test --workspace               # unit, fixture, property, CLI and MCP end-to-end tests
-ZIMZ_TEST_ZIM_DIR=~/zims cargo test --workspace   # also the local-library tests
-ZIMZ_REQUIRE_FIXTURES=1 cargo test --workspace    # missing fixtures fail instead of skipping (CI sets this)
-ZIMZ_UPDATE_SNAPSHOTS=1 cargo test --workspace    # accept new golden files / work baselines
-uv run scripts/search_parity.py …    # python-libzim oracles (see docs/P2-glass-reader.md)
-scripts/bench.sh ~/zims              # all three bench harnesses -> docs/bench-<date>.md
-cargo bench -p zimz-core             # criterion micro-benches (self-contained, no fixtures)
+scripts/fetch-fixtures.sh # openzim/zim-testing-suite samples (gitignored; needs uv)
+cargo test --workspace # unit, fixture, property, CLI and MCP end-to-end tests
+ZIMZ_TEST_ZIM_DIR=~/zims cargo test --workspace # also the local-library tests
+ZIMZ_REQUIRE_FIXTURES=1 cargo test --workspace # missing fixtures fail instead of skipping (CI sets this)
+ZIMZ_UPDATE_SNAPSHOTS=1 cargo test --workspace # accept new golden files / work baselines
+uv run scripts/search_parity.py … # python-libzim oracles (see docs/P2-glass-reader.md)
+scripts/bench.sh ~/zims # all three bench harnesses -> docs/bench-<date>.md
+cargo bench -p zimz-core # criterion micro-benches (self-contained, no fixtures)
 ```
 
 `cargo clippy --workspace --all-targets -- -D warnings` must stay clean.
