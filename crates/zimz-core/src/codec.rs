@@ -5,7 +5,7 @@
 //! decoder is handed "everything from the payload start to the end of the archive" and
 //! stops at the end of the first frame/stream.
 
-use std::io::Read;
+use std::io::{BufRead, Read};
 
 use crate::cluster::Compression;
 use crate::{Error, Result};
@@ -19,11 +19,18 @@ const ZSTD_MAX_WINDOW: u64 = 1 << 27;
 #[cfg(any(feature = "xz-c", feature = "xz-pure"))]
 const XZ_MEM_LIMIT: u64 = 128 << 20;
 
+/// Input buffer for the readers that have to be wrapped in one: libzstd's recommended
+/// input size, and a fair read size for the source underneath.
+pub(crate) const INPUT_BUFFER: usize = 128 << 10;
+
 /// Build the decoder for `compression` over `reader` and hand it to `f`. The decoder
 /// stops at the end of the first frame/stream; `f` may stop reading sooner.
+///
+/// `reader` is buffered already (a slice of the mapped file is its own buffer), so the
+/// native decoders read from it directly instead of copying through a buffer of their own.
 pub(crate) fn with_decoder<T>(
     compression: Compression,
-    reader: impl Read,
+    reader: impl BufRead,
     f: impl FnOnce(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
     match compression {
@@ -41,9 +48,12 @@ pub(crate) fn with_decoder<T>(
             .map_err(|e| Error::Decode(e.to_string()))?;
             f(&mut decoder)
         }
+        // A reused per-thread `DCtx` (`Decoder::with_context`) was measured and is not
+        // faster here (4 KiB to 2 MiB clusters: within noise to 7 % slower), while it would
+        // keep a window-sized buffer alive in every thread that ever decoded.
         #[cfg(feature = "zstd-c")]
         Compression::Zstd => {
-            let decoder = zstd::stream::read::Decoder::new(reader)
+            let decoder = zstd::stream::read::Decoder::with_buffer(reader)
                 .map_err(|e| Error::Decode(e.to_string()))?;
             f(&mut decoder.single_frame())
         }
@@ -58,21 +68,23 @@ pub(crate) fn with_decoder<T>(
         Compression::Xz => {
             let stream = liblzma::stream::Stream::new_stream_decoder(XZ_MEM_LIMIT, 0)
                 .map_err(|e| Error::Decode(e.to_string()))?;
-            f(&mut liblzma::read::XzDecoder::new_stream(reader, stream))
+            f(&mut liblzma::bufread::XzDecoder::new_stream(reader, stream))
         }
         other => Err(Error::UnsupportedCompression(other.code())),
     }
 }
 
+#[cfg(test)]
 pub(crate) fn decode_to_vec(
     compression: Compression,
-    reader: impl Read,
+    reader: impl BufRead,
     limit: u64,
 ) -> Result<Vec<u8>> {
     with_decoder(compression, reader, |r| read_limited(r, limit))
 }
 
-pub(crate) fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+#[cfg(test)]
+fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     reader
         .take(limit.saturating_add(1))

@@ -154,5 +154,53 @@ fn bench_item_read(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_open, bench_lookup, bench_item_read);
+/// An archive of one cluster of about `cluster_bytes`, made of ~1 KiB articles.
+fn one_cluster(cluster_bytes: usize, codec: Codec) -> (Vec<u8>, String) {
+    let body = "lorem ipsum dolor sit amet consectetur adipiscing elit ".repeat(20);
+    let n = (cluster_bytes / 1200).max(2);
+    let mut b = ZimBuilder::new_scheme();
+    b.codec = codec;
+    b.cluster_limit = cluster_bytes * 2;
+    for i in 0..n {
+        b = b.html(&format!("Article_{i:06}"), &format!("Article {i}"), &body);
+    }
+    (b.build(), format!("Article_{:06}", n - 1))
+}
+
+/// Cold decode of one whole cluster, by cluster size: small clusters show the cost of
+/// setting a decoder up, large ones the cost of the buffers it fills.
+fn bench_cluster_decode(c: &mut Criterion) {
+    let mut group = c.benchmark_group("cluster_decode");
+    // none, one or both, by the native codecs that are built in
+    let codecs: Vec<(&str, Codec)> = vec![
+        #[cfg(feature = "zstd-c")]
+        ("zstd", Codec::Zstd),
+        #[cfg(feature = "xz-c")]
+        ("xz", Codec::Xz),
+    ];
+    for (name, codec) in codecs {
+        for size in [4 << 10, 64 << 10, 2 << 20] {
+            let (bytes, last) = one_cluster(size, codec);
+            group.bench_function(BenchmarkId::new(name, size), |b| {
+                b.iter_batched(
+                    || fresh(&bytes),
+                    |a| {
+                        let d = a.entry_by_path(b'C', &last).unwrap().unwrap();
+                        black_box(a.item_data(&d).unwrap().len());
+                    },
+                    BatchSize::SmallInput,
+                );
+            });
+        }
+    }
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_open,
+    bench_lookup,
+    bench_item_read,
+    bench_cluster_decode
+);
 criterion_main!(benches);

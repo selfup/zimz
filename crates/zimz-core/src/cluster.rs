@@ -4,9 +4,9 @@
 //! Clusters: one info byte, then a (possibly compressed) payload holding an offset
 //! table followed by the blobs.
 
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 
-use crate::codec::{decode_to_vec, with_decoder};
+use crate::codec::{INPUT_BUFFER, with_decoder};
 use crate::source::{Source, SourceReader};
 use crate::{Error, Result};
 
@@ -215,15 +215,11 @@ pub(crate) fn read_cluster(
     let width: usize = if extended { 8 } else { 4 };
     let payload_start = offset + 1;
     if compression.is_compressed() {
-        let data = match source.contiguous_tail(payload_start) {
-            Some(tail) => decode_to_vec(compression, tail, cfg.max_decompressed)?,
-            None => decode_to_vec(
-                compression,
-                SourceReader::new(source, payload_start),
-                cfg.max_decompressed,
-            )?,
+        let run = |r: &mut dyn Read| read_payload(r, width, cfg);
+        let (data, offsets) = match source.contiguous_tail(payload_start) {
+            Some(tail) => with_decoder(compression, tail, run)?,
+            None => with_decoder(compression, buffered(source, payload_start), run)?,
         };
-        let offsets = parse_offsets(&data, width, cfg.max_blobs, Some(data.len() as u64))?;
         Ok(ClusterData {
             index,
             compression,
@@ -307,6 +303,89 @@ fn read_offset_table(
     Ok((data, offsets))
 }
 
+/// Most bytes reserved up front on the strength of an offset table alone, which is only a
+/// claim until the decoder has produced the data it describes. Honest clusters (a few
+/// MiB) get their buffer exactly sized; a corrupt one can waste at most this much.
+const MAX_TRUSTED_PREALLOC: u64 = 64 << 20;
+
+/// A reader over the source from `start`, buffered for the decoders (a contiguous source
+/// hands its mapped bytes to them directly and needs no buffer).
+fn buffered(source: &dyn Source, start: u64) -> BufReader<SourceReader<'_>> {
+    BufReader::with_capacity(INPUT_BUFFER, SourceReader::new(source, start))
+}
+
+fn too_large(size: u64, cfg: &ClusterReadConfig) -> Error {
+    Error::ClusterTooLarge {
+        size,
+        limit: cfg.max_decompressed,
+    }
+}
+
+/// How many of `want` bytes to reserve up front: all of them, within what
+/// [`MAX_TRUSTED_PREALLOC`] allows.
+fn trusted_len(want: u64) -> usize {
+    usize::try_from(want.min(MAX_TRUSTED_PREALLOC)).unwrap_or(0)
+}
+
+/// Read the rest of a payload whose offset table is in `data` and whose end is at
+/// `total`: the buffer is sized once, so there is no doubling and copying and no slack
+/// the cache budget would not see.
+fn read_rest(
+    r: &mut dyn Read,
+    data: &mut Vec<u8>,
+    total: u64,
+    cfg: &ClusterReadConfig,
+) -> Result<()> {
+    let want = total.min(cfg.max_decompressed);
+    data.reserve_exact(trusted_len(want).saturating_sub(data.len()));
+    let room = cfg
+        .max_decompressed
+        .saturating_add(1)
+        .saturating_sub(data.len() as u64);
+    Read::take(&mut *r, room)
+        .read_to_end(data)
+        .map_err(|e| Error::Decode(e.to_string()))?;
+    if data.len() as u64 > cfg.max_decompressed {
+        return Err(too_large(data.len() as u64, cfg));
+    }
+    if total > data.len() as u64 {
+        return Err(Error::corrupt("blob offset points beyond the cluster"));
+    }
+    data.shrink_to_fit();
+    Ok(())
+}
+
+/// Read and drop up to `n` bytes, in big enough steps that the decoder is called few times.
+fn skip_bytes(r: &mut dyn Read, mut n: u64) -> Result<u64> {
+    let mut scratch = vec![0u8; (64 << 10).min(usize::try_from(n).unwrap_or(usize::MAX))];
+    let mut skipped = 0;
+    while n > 0 {
+        let step = scratch.len().min(usize::try_from(n).unwrap_or(usize::MAX));
+        match r.read(&mut scratch[..step]) {
+            Ok(0) => break,
+            Ok(got) => {
+                skipped += got as u64;
+                n -= got as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(Error::Decode(e.to_string())),
+        }
+    }
+    Ok(skipped)
+}
+
+/// Decode a whole compressed payload: the offset table, then the blobs.
+fn read_payload(
+    r: &mut dyn Read,
+    width: usize,
+    cfg: &ClusterReadConfig,
+) -> Result<(Vec<u8>, Vec<u64>)> {
+    let (mut data, offsets) = read_offset_table(r, width, cfg)?;
+    let total = offsets[offsets.len() - 1];
+    read_rest(r, &mut data, total, cfg)?;
+    Ok((data, offsets))
+}
+
 /// Read the byte length of one blob without decompressing any blobs in the cluster.
 pub(crate) fn read_cluster_blob_size(
     source: &dyn Source,
@@ -343,7 +422,7 @@ pub(crate) fn read_cluster_blob_size(
     };
     match source.contiguous_tail(payload_start) {
         Some(tail) => with_decoder(compression, tail, run),
-        None => with_decoder(compression, SourceReader::new(source, payload_start), run),
+        None => with_decoder(compression, buffered(source, payload_start), run),
     }
 }
 
@@ -373,11 +452,6 @@ pub(crate) fn read_cluster_blob(
     let extended = info & EXTENDED_FLAG != 0;
     let width: usize = if extended { 8 } else { 4 };
     let payload_start = offset + 1;
-    let too_large = |size: u64| Error::ClusterTooLarge {
-        size,
-        limit: cfg.max_decompressed,
-    };
-
     let run = |r: &mut dyn Read| -> Result<StreamedBlob> {
         let (mut data, offsets) = read_offset_table(r, width, cfg)?;
         let table_size = data.len();
@@ -391,24 +465,12 @@ pub(crate) fn read_cluster_blob(
             })?;
         let total = offsets[offsets.len() - 1];
         if total > cfg.max_decompressed {
-            return Err(too_large(total));
+            return Err(too_large(total, cfg));
         }
 
         if end.saturating_mul(2) > total {
             // Late in the cluster: finish the job and keep everything.
-            let room = cfg
-                .max_decompressed
-                .saturating_add(1)
-                .saturating_sub(data.len() as u64);
-            Read::take(&mut *r, room)
-                .read_to_end(&mut data)
-                .map_err(|e| Error::Decode(e.to_string()))?;
-            if data.len() as u64 > cfg.max_decompressed {
-                return Err(too_large(data.len() as u64));
-            }
-            if total > data.len() as u64 {
-                return Err(Error::corrupt("blob offset points beyond the cluster"));
-            }
+            read_rest(r, &mut data, total, cfg)?;
             return Ok(StreamedBlob::Cluster(ClusterData {
                 index,
                 compression,
@@ -419,15 +481,11 @@ pub(crate) fn read_cluster_blob(
         }
 
         let skip = start - table_size as u64;
-        if skip > 0 {
-            let skipped = io::copy(&mut Read::take(&mut *r, skip), &mut io::sink())
-                .map_err(|e| Error::Decode(e.to_string()))?;
-            if skipped != skip {
-                return Err(Error::corrupt("cluster ends before the requested blob"));
-            }
+        if skip > 0 && skip_bytes(r, skip)? != skip {
+            return Err(Error::corrupt("cluster ends before the requested blob"));
         }
         let want = end - start;
-        let mut out = Vec::with_capacity(usize::try_from(want).unwrap_or(usize::MAX).min(64 << 10));
+        let mut out = Vec::with_capacity(trusted_len(want));
         Read::take(&mut *r, want)
             .read_to_end(&mut out)
             .map_err(|e| Error::Decode(e.to_string()))?;
@@ -438,7 +496,7 @@ pub(crate) fn read_cluster_blob(
     };
     match source.contiguous_tail(payload_start) {
         Some(tail) => with_decoder(compression, tail, run),
-        None => with_decoder(compression, SourceReader::new(source, payload_start), run),
+        None => with_decoder(compression, buffered(source, payload_start), run),
     }
 }
 
