@@ -8,11 +8,9 @@
 
 use serde::Serialize;
 use zimz_search::{
-    ArchiveInfo, ArticleResponse, ContextResponse, FindResponse, LinksResponse, Mode,
-    OutlineResponse, Passage, SearchResponse, SuggestResponse,
+    ArchiveInfo, ArticleResponse, ContextResponse, FindResponse, LinksResponse,
+    ListArchivesResponse, Mode, OutlineResponse, Passage, SearchResponse, SuggestResponse,
 };
-
-use crate::server::ListArchivesResponse;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` signature
 fn is_false(b: &bool) -> bool {
@@ -27,9 +25,9 @@ fn round3(x: f64) -> f64 {
 /// Longest `description` in a brief archive entry.
 const BRIEF_DESCRIPTION_CHARS: usize = 160;
 
-fn truncated(s: &str, max: usize) -> String {
+fn truncated(s: String, max: usize) -> String {
     if s.chars().count() <= max {
-        return s.to_string();
+        return s;
     }
     let cut: String = s.chars().take(max.saturating_sub(1)).collect();
     format!("{}…", cut.trim_end())
@@ -96,63 +94,72 @@ pub struct ArchiveOut {
 }
 
 impl ArchiveOut {
-    fn new(a: &ArchiveInfo, full: bool) -> Self {
-        let mut out = Self {
-            name: a.name.clone(),
-            title: a.title.clone(),
-            language: a.language.clone(),
-            category: a.category.clone(),
-            date: a.date.clone(),
-            article_count: a.article_count,
-            size_bytes: a.size_bytes,
-            search_mode: a.search_mode,
-            description: a.description.as_ref().map(|d| {
-                if full {
-                    d.clone()
-                } else {
-                    truncated(d, BRIEF_DESCRIPTION_CHARS)
-                }
-            }),
-            file: None,
-            uuid: None,
-            creator: None,
-            publisher: None,
-            flavour: None,
-            scraper: None,
-            tags: None,
-            entry_count: None,
-            media_count: None,
-            html_count: None,
-            has_fulltext_index: None,
-            has_title_index: None,
-            fulltext_docs: None,
-            title_docs: None,
-            priority: None,
-            main_page: None,
-            zim_version: None,
-            adapter: None,
-        };
-        if full {
-            out.file = Some(a.file.clone());
-            out.uuid = Some(a.uuid.clone());
-            out.creator.clone_from(&a.creator);
-            out.publisher.clone_from(&a.publisher);
-            out.flavour.clone_from(&a.flavour);
-            out.scraper.clone_from(&a.scraper);
-            out.tags = Some(a.tags.clone());
-            out.entry_count = Some(a.entry_count);
-            out.media_count = Some(a.media_count);
-            out.html_count = a.html_count;
-            out.has_fulltext_index = Some(a.has_fulltext_index);
-            out.has_title_index = Some(a.has_title_index);
-            out.fulltext_docs = a.fulltext_docs;
-            out.title_docs = a.title_docs;
-            out.priority = Some(a.priority);
-            out.main_page.clone_from(&a.main_page);
-            out.zim_version = Some(a.zim_version.clone());
-            out.adapter = Some(a.adapter.clone());
+    fn new(a: ArchiveInfo, full: bool) -> Self {
+        let ArchiveInfo {
+            name,
+            file,
+            uuid,
+            title,
+            description,
+            language,
+            creator,
+            publisher,
+            date,
+            flavour,
+            scraper,
+            category,
+            tags,
+            entry_count,
+            article_count,
+            media_count,
+            html_count,
+            size_bytes,
+            has_fulltext_index,
+            has_title_index,
+            fulltext_docs,
+            title_docs,
+            search_mode,
+            priority,
+            main_page,
+            zim_version,
+            adapter,
+        } = a;
+        let description = description.map(|d| {
+            if full {
+                d
+            } else {
+                truncated(d, BRIEF_DESCRIPTION_CHARS)
+            }
+        });
+        Self {
+            name,
+            title,
+            language,
+            category,
+            date,
+            article_count,
+            size_bytes,
+            search_mode,
+            description,
+            file: full.then_some(file),
+            uuid: full.then_some(uuid),
+            creator: full.then_some(creator).flatten(),
+            publisher: full.then_some(publisher).flatten(),
+            flavour: full.then_some(flavour).flatten(),
+            scraper: full.then_some(scraper).flatten(),
+            tags: full.then_some(tags),
+            entry_count: full.then_some(entry_count),
+            media_count: full.then_some(media_count),
+            html_count: full.then_some(html_count).flatten(),
+            has_fulltext_index: full.then_some(has_fulltext_index),
+            has_title_index: full.then_some(has_title_index),
+            fulltext_docs: full.then_some(fulltext_docs).flatten(),
+            title_docs: full.then_some(title_docs).flatten(),
+            priority: full.then_some(priority),
+            main_page: full.then_some(main_page).flatten(),
+            zim_version: full.then_some(zim_version),
+            adapter: full.then_some(adapter),
         }
-        out
     }
 }
 
@@ -166,15 +173,15 @@ pub struct ListArchivesOut {
 }
 
 impl ListArchivesOut {
-    pub fn new(r: &ListArchivesResponse, full: bool) -> Self {
+    pub fn new(r: ListArchivesResponse, full: bool) -> Self {
         Self {
             archives: r
                 .archives
-                .iter()
+                .into_iter()
                 .map(|a| ArchiveOut::new(a, full))
                 .collect(),
             count: r.count,
-            failures: r.failures.clone(),
+            failures: r.failures,
         }
     }
 }
@@ -220,27 +227,27 @@ pub struct SearchOut {
     pub warnings: Vec<String>,
 }
 
-impl From<&SearchResponse> for SearchOut {
-    fn from(r: &SearchResponse) -> Self {
+impl From<SearchResponse> for SearchOut {
+    fn from(r: SearchResponse) -> Self {
         Self {
-            query: r.query.clone(),
+            query: r.query,
             hits: r
                 .hits
-                .iter()
+                .into_iter()
                 .map(|h| HitOut {
-                    title: h.title.clone(),
-                    uri: h.uri.clone(),
-                    archive: h.archive.clone(),
+                    title: h.title,
+                    uri: h.uri,
+                    archive: h.archive,
                     score: round3(h.score),
-                    snippet: h.snippet.clone(),
+                    snippet: h.snippet,
                     words: h.word_count,
                     partial: h.partial,
                 })
                 .collect(),
             approx_matches: r.total_estimate,
-            next_cursor: r.next_cursor.clone(),
-            phrases: r.phrases.clone(),
-            warnings: r.warnings.clone(),
+            next_cursor: r.next_cursor,
+            phrases: r.phrases,
+            warnings: r.warnings,
         }
     }
 }
@@ -262,20 +269,20 @@ pub struct SuggestOut {
     pub warnings: Vec<String>,
 }
 
-impl From<&SuggestResponse> for SuggestOut {
-    fn from(r: &SuggestResponse) -> Self {
+impl From<SuggestResponse> for SuggestOut {
+    fn from(r: SuggestResponse) -> Self {
         Self {
             suggestions: r
                 .suggestions
-                .iter()
+                .into_iter()
                 .map(|s| SuggestionOut {
-                    title: s.title.clone(),
-                    uri: s.uri.clone(),
-                    archive: s.archive.clone(),
+                    title: s.title,
+                    uri: s.uri,
+                    archive: s.archive,
                 })
                 .collect(),
             approx_matches: r.total_estimate,
-            warnings: r.warnings.clone(),
+            warnings: r.warnings,
         }
     }
 }
@@ -308,24 +315,24 @@ pub struct ContextOut {
     pub warnings: Vec<String>,
 }
 
-impl From<&ContextResponse> for ContextOut {
-    fn from(r: &ContextResponse) -> Self {
+impl From<ContextResponse> for ContextOut {
+    fn from(r: ContextResponse) -> Self {
         Self {
             excerpts: r
                 .excerpts
-                .iter()
+                .into_iter()
                 .map(|e| ExcerptOut {
-                    title: e.title.clone(),
-                    uri: e.uri.clone(),
-                    archive: e.archive.clone(),
-                    section: e.section.clone(),
+                    title: e.title,
+                    uri: e.uri,
+                    archive: e.archive,
+                    section: e.section,
                     score: round3(e.score),
-                    text: e.text.clone(),
+                    text: e.text,
                 })
                 .collect(),
             chars_used: r.chars_used,
             more_available: r.more_available,
-            warnings: r.warnings.clone(),
+            warnings: r.warnings,
         }
     }
 }
@@ -343,13 +350,13 @@ pub struct SectionOut {
     pub chars: usize,
 }
 
-fn sections(items: &[zimz_search::OutlineItem]) -> Vec<SectionOut> {
+fn sections(items: Vec<zimz_search::OutlineItem>) -> Vec<SectionOut> {
     items
-        .iter()
+        .into_iter()
         .map(|s| SectionOut {
             index: s.index,
             level: s.level,
-            title: s.title.clone(),
+            title: s.title,
             chars: s.chars,
         })
         .collect()
@@ -388,22 +395,22 @@ pub struct ArticleOut {
     pub redirected_from: Option<String>,
 }
 
-impl From<&ArticleResponse> for ArticleOut {
-    fn from(r: &ArticleResponse) -> Self {
+impl From<ArticleResponse> for ArticleOut {
+    fn from(r: ArticleResponse) -> Self {
         Self {
-            title: r.title.clone(),
-            uri: r.uri.clone(),
-            archive: r.archive.clone(),
+            title: r.title,
+            uri: r.uri,
+            archive: r.archive,
             format: r.format,
-            content: r.content.clone(),
-            passages: r.passages.clone(),
+            content: r.content,
+            passages: r.passages,
             offset: r.offset,
             next_offset: r.next_offset,
             total_chars: r.total_chars,
             truncated: r.truncated,
-            outline: r.outline.as_deref().map(sections),
-            section: r.section.clone(),
-            redirected_from: r.redirected_from.clone(),
+            outline: r.outline.map(sections),
+            section: r.section,
+            redirected_from: r.redirected_from,
         }
     }
 }
@@ -417,14 +424,14 @@ pub struct OutlineOut {
     pub sections: Vec<SectionOut>,
 }
 
-impl From<&OutlineResponse> for OutlineOut {
-    fn from(r: &OutlineResponse) -> Self {
+impl From<OutlineResponse> for OutlineOut {
+    fn from(r: OutlineResponse) -> Self {
         Self {
-            title: r.title.clone(),
-            uri: r.uri.clone(),
-            archive: r.archive.clone(),
+            title: r.title,
+            uri: r.uri,
+            archive: r.archive,
             total_chars: r.total_chars,
-            sections: sections(&r.sections),
+            sections: sections(r.sections),
         }
     }
 }
@@ -456,18 +463,18 @@ pub struct LinksOut {
     pub next_offset: Option<usize>,
 }
 
-impl From<&LinksResponse> for LinksOut {
-    fn from(r: &LinksResponse) -> Self {
+impl From<LinksResponse> for LinksOut {
+    fn from(r: LinksResponse) -> Self {
         Self {
-            title: r.title.clone(),
-            archive: r.archive.clone(),
+            title: r.title,
+            archive: r.archive,
             links: r
                 .links
-                .iter()
+                .into_iter()
                 .map(|l| LinkOut {
-                    text: l.text.clone(),
-                    title: l.title.clone(),
-                    uri: l.uri.clone(),
+                    text: l.text,
+                    title: l.title,
+                    uri: l.uri,
                     missing: !l.exists,
                 })
                 .collect(),
@@ -507,22 +514,22 @@ pub struct FindOut {
     pub more_available: bool,
 }
 
-impl From<&FindResponse> for FindOut {
-    fn from(r: &FindResponse) -> Self {
+impl From<FindResponse> for FindOut {
+    fn from(r: FindResponse) -> Self {
         Self {
-            title: r.title.clone(),
-            uri: r.uri.clone(),
-            archive: r.archive.clone(),
+            title: r.title,
+            uri: r.uri,
+            archive: r.archive,
             total_chars: r.total_chars,
             occurrences: r.occurrences,
             matches: r
                 .matches
-                .iter()
+                .into_iter()
                 .map(|m| FoundOut {
-                    section: m.section.clone(),
-                    uri: m.uri.clone(),
+                    section: m.section,
+                    uri: m.uri,
                     offset: m.offset,
-                    text: m.text.clone(),
+                    text: m.text,
                 })
                 .collect(),
             more_available: r.more_available,

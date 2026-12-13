@@ -2353,6 +2353,7 @@ dependencies = [
  "zimz-glass",
  "zimz-mcp",
  "zimz-search",
+ "zimz-testkit",
 ]
 
 [[package]]
@@ -2438,6 +2439,7 @@ dependencies = [
  "zimz-core",
  "zimz-extract",
  "zimz-glass",
+ "zimz-testkit",
 ]
 
 [[package]]

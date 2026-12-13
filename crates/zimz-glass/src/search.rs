@@ -12,10 +12,82 @@ use crate::db::GlassDb;
 use crate::postlist::PostList;
 use crate::{Error, Result};
 
-const K1: f64 = 1.0;
-const K3: f64 = 1.0;
-const B: f64 = 0.5;
-const MIN_NORMLEN: f64 = 0.5;
+/// BM25 weighting parameters (`weight/bm25weight.cc`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Bm25 {
+    pub k1: f64,
+    pub k3: f64,
+    pub b: f64,
+    pub min_normlen: f64,
+}
+
+impl Bm25 {
+    /// Xapian's default full-text parameters.
+    pub const DEFAULT: Self = Self {
+        k1: 1.0,
+        k3: 1.0,
+        b: 0.5,
+        min_normlen: 0.5,
+    };
+
+    /// libzim's title-suggestion parameters.
+    pub const SUGGEST: Self = Self {
+        k1: 0.001,
+        k3: 1.0,
+        b: 1.0,
+        min_normlen: 0.5,
+    };
+
+    /// BM25 term weight, including the `(k1 + 1)` factor and `wqf` scaling.
+    #[allow(clippy::cast_precision_loss)]
+    pub fn term_weight(self, collection_size: u32, term_freq: u32, wqf: u32) -> f64 {
+        let mut tw = (f64::from(collection_size) - f64::from(term_freq) + 0.5)
+            / (f64::from(term_freq) + 0.5);
+        if tw < 2.0 {
+            tw = tw * 0.5 + 1.0;
+        }
+        let mut w = tw.ln();
+        if self.k3 != 0.0 && wqf != 1 {
+            let wqf = f64::from(wqf);
+            w *= (self.k3 + 1.0) * wqf / (self.k3 + wqf);
+        }
+        w * (self.k1 + 1.0)
+    }
+
+    /// One document's contribution for one term.
+    pub fn doc_part(self, term_weight: f64, wdf: u32, doc_len: u32, len_factor: f64) -> f64 {
+        let normlen = (f64::from(doc_len) * len_factor).max(self.min_normlen);
+        let wdf = f64::from(wdf);
+        let denom = self.k1 * (normlen * self.b + (1.0 - self.b)) + wdf;
+        term_weight * (wdf / denom)
+    }
+}
+
+/// Xapian's OR-tree term-frequency estimate: repeatedly merge the two smallest with
+/// `l + r - l·r/N`.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_truncation
+)]
+pub(crate) fn or_termfreq_estimate(freqs: &[u32], n: u32) -> u32 {
+    if freqs.is_empty() || n == 0 {
+        return 0;
+    }
+    let mut heap: BinaryHeap<std::cmp::Reverse<u64>> = freqs
+        .iter()
+        .map(|&f| std::cmp::Reverse(u64::from(f)))
+        .collect();
+    while heap.len() > 1 {
+        let std::cmp::Reverse(r) = heap.pop().unwrap();
+        let std::cmp::Reverse(l) = heap.pop().unwrap();
+        let est = l as f64 + r as f64 - (l as f64 * r as f64 / f64::from(n));
+        heap.push(std::cmp::Reverse((est + 0.5) as u64));
+    }
+    heap.pop().map_or(0, |std::cmp::Reverse(v)| {
+        u32::try_from(v).unwrap_or(u32::MAX)
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
@@ -103,27 +175,13 @@ pub struct SearchResults {
 }
 
 /// Xapian's BM25 term weight, including the `(k1 + 1)` factor and `wqf` scaling.
-#[allow(clippy::cast_precision_loss)]
 pub fn term_weight(collection_size: u32, term_freq: u32, wqf: u32) -> f64 {
-    let mut tw =
-        (f64::from(collection_size) - f64::from(term_freq) + 0.5) / (f64::from(term_freq) + 0.5);
-    if tw < 2.0 {
-        tw = tw * 0.5 + 1.0;
-    }
-    let mut w = tw.ln();
-    if K3 != 0.0 {
-        let wqf = f64::from(wqf);
-        w *= (K3 + 1.0) * wqf / (K3 + wqf);
-    }
-    w * (K1 + 1.0)
+    Bm25::DEFAULT.term_weight(collection_size, term_freq, wqf)
 }
 
 /// One document's contribution for one term.
 pub fn doc_part(term_weight: f64, wdf: u32, doc_len: u32, len_factor: f64) -> f64 {
-    let normlen = (f64::from(doc_len) * len_factor).max(MIN_NORMLEN);
-    let wdf = f64::from(wdf);
-    let denom = K1 * (normlen * B + (1.0 - B)) + wdf;
-    term_weight * (wdf / denom)
+    Bm25::DEFAULT.doc_part(term_weight, wdf, doc_len, len_factor)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -134,12 +192,15 @@ struct Scored {
 }
 
 impl Scored {
-    /// Xapian order: higher weight first, then lower docid first.
-    fn better_than(&self, other: &Self) -> bool {
+    /// Xapian order: higher weight first, then lower docid first (`Greater` = better).
+    fn cmp_rank(&self, other: &Self) -> Ordering {
         self.weight
             .total_cmp(&other.weight)
             .then(other.docid.cmp(&self.docid))
-            == Ordering::Greater
+    }
+
+    fn better_than(&self, other: &Self) -> bool {
+        self.cmp_rank(other) == Ordering::Greater
     }
 }
 
@@ -153,7 +214,7 @@ struct HeapEntry(Scored);
 
 impl PartialEq for HeapEntry {
     fn eq(&self, other: &Self) -> bool {
-        self.0.docid == other.0.docid && self.0.weight.total_cmp(&other.0.weight) == Ordering::Equal
+        self.0.cmp_rank(&other.0) == Ordering::Equal
     }
 }
 impl Eq for HeapEntry {}
@@ -165,13 +226,7 @@ impl PartialOrd for HeapEntry {
 impl Ord for HeapEntry {
     // reversed so that the *worst* hit is the heap maximum
     fn cmp(&self, other: &Self) -> Ordering {
-        if self.0.better_than(&other.0) {
-            Ordering::Less
-        } else if other.0.better_than(&self.0) {
-            Ordering::Greater
-        } else {
-            Ordering::Equal
-        }
+        other.0.cmp_rank(&self.0)
     }
 }
 
@@ -179,7 +234,7 @@ impl TopK {
     fn new(k: usize) -> Self {
         Self {
             k,
-            heap: BinaryHeap::with_capacity(k + 1),
+            heap: BinaryHeap::with_capacity(k.min(1024)),
         }
     }
 
@@ -189,11 +244,10 @@ impl TopK {
         }
         if self.heap.len() < self.k {
             self.heap.push(HeapEntry(s));
-        } else if let Some(worst) = self.heap.peek()
+        } else if let Some(mut worst) = self.heap.peek_mut()
             && s.better_than(&worst.0)
         {
-            self.heap.pop();
-            self.heap.push(HeapEntry(s));
+            *worst = HeapEntry(s);
         }
     }
 
@@ -209,15 +263,7 @@ impl TopK {
 
     fn into_sorted(self) -> Vec<Scored> {
         let mut v: Vec<Scored> = self.heap.into_iter().map(|e| e.0).collect();
-        v.sort_by(|a, b| {
-            if a.better_than(b) {
-                Ordering::Less
-            } else if b.better_than(a) {
-                Ordering::Greater
-            } else {
-                Ordering::Equal
-            }
-        });
+        v.sort_by(|a, b| b.cmp_rank(a));
         v
     }
 }
@@ -311,8 +357,10 @@ fn eval_or(
             heap.push(std::cmp::Reverse((l.pl.docid(), i)));
         }
     }
+    let mut members: Vec<usize> = Vec::with_capacity(lists.len());
     while let Some(std::cmp::Reverse((did, first))) = heap.pop() {
-        let mut members = vec![first];
+        members.clear();
+        members.push(first);
         while let Some(std::cmp::Reverse((d, i))) = heap.peek().copied() {
             if d != did {
                 break;
@@ -391,8 +439,8 @@ fn eval_or_top(
         }
     }
     let mut members: Vec<usize> = Vec::new();
-    // wdf of the current candidate in each list that has it
-    let mut wdfs: Vec<Option<u32>> = vec![None; n];
+    // score part of the current candidate in each list that has it
+    let mut parts: Vec<Option<f64>> = vec![None; n];
     let mut skipped = false;
     while let Some(Reverse((did, first))) = heap.pop() {
         if !essential[first] {
@@ -425,9 +473,9 @@ fn eval_or_top(
                 0
             };
             for &i in &members {
-                let wdf = lists[i].pl.wdf();
-                wdfs[i] = Some(wdf);
-                weight_so_far += doc_part(lists[i].weight, wdf, len, len_factor);
+                let part = doc_part(lists[i].weight, lists[i].pl.wdf(), len, len_factor);
+                parts[i] = Some(part);
+                weight_so_far += part;
             }
             // the other lists, the ones that can add most first
             for t in (0..non_essential).rev() {
@@ -437,25 +485,23 @@ fn eval_or_top(
                 }
                 let i = order[t];
                 let l = &mut lists[i];
-                if !l.pl.at_end() && l.pl.skip_to(did)? && l.pl.docid() == did {
-                    let wdf = l.pl.wdf();
-                    wdfs[i] = Some(wdf);
-                    weight_so_far += doc_part(l.weight, wdf, len, len_factor);
+                if l.pl.jump_to(did)? {
+                    let part = doc_part(l.weight, l.pl.wdf(), len, len_factor);
+                    parts[i] = Some(part);
+                    weight_so_far += part;
                 }
             }
             if live {
                 // add the parts in list order, as `eval_or` does
                 let mut weight = 0.0;
                 let mut matched = 0u32;
-                for (i, wdf) in wdfs.iter().enumerate() {
-                    if let &Some(wdf) = wdf {
-                        weight += doc_part(lists[i].weight, wdf, len, len_factor);
-                        matched += 1;
-                    }
+                for part in parts.iter().flatten() {
+                    weight += *part;
+                    matched += 1;
                 }
                 out.record(did, weight, matched);
             }
-            wdfs.fill(None);
+            parts.fill(None);
         }
         skipped |= !live;
         for &i in &members {
@@ -562,7 +608,7 @@ pub fn search_with(
             .fold(0u32, |a, &f| a.saturating_add(f))
             .min(n)
             .max(scored);
-        crate::suggest::synonym_termfreq_estimate(&freqs, n).clamp(scored, ceiling)
+        or_termfreq_estimate(&freqs, n).clamp(scored, ceiling)
     } else {
         scored
     };
@@ -688,5 +734,13 @@ mod tests {
             matched: 1,
         });
         assert!(z.into_sorted().is_empty());
+
+        let mut huge = TopK::new(usize::MAX);
+        huge.push(Scored {
+            docid: 1,
+            weight: 1.0,
+            matched: 1,
+        });
+        assert_eq!(huge.into_sorted().len(), 1);
     }
 }

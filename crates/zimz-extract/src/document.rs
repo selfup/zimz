@@ -112,6 +112,38 @@ impl Document {
             .map(|s| &self.markdown[s.start..s.end])
     }
 
+    /// Markdown before the first heading (or the whole document when it has no headings).
+    pub fn lead_markdown(&self) -> &str {
+        let end = self
+            .sections
+            .first()
+            .map_or(self.markdown.len(), |s| s.start);
+        &self.markdown[..end]
+    }
+
+    /// Own Markdown body of section `index`, excluding its heading line and any nested
+    /// subsections.
+    pub fn own_section_body(&self, index: usize) -> Option<&str> {
+        let s = self.sections.get(index)?;
+        let own_end = self
+            .sections
+            .get(index + 1)
+            .map_or(s.end, |next| next.start.min(s.end));
+        let slice = &self.markdown[s.start..own_end];
+        Some(slice.split_once('\n').map_or("", |(_, body)| body))
+    }
+
+    /// The deepest section containing byte `byte_pos` of `sections`.
+    pub fn section_at_in(sections: &[Section], byte_pos: usize) -> Option<usize> {
+        let upto = sections.partition_point(|s| s.start <= byte_pos);
+        (0..upto).rev().find(|&i| byte_pos < sections[i].end)
+    }
+
+    /// The deepest section containing byte `byte_pos` of [`Self::markdown`].
+    pub fn section_at(&self, byte_pos: usize) -> Option<usize> {
+        Self::section_at_in(&self.sections, byte_pos)
+    }
+
     /// Find a section by index (`"3"`) or by case-insensitive title prefix.
     pub fn find_section(&self, name: &str) -> Option<usize> {
         if let Ok(i) = name.trim().parse::<usize>() {

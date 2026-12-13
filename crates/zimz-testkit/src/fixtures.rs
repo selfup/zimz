@@ -58,3 +58,22 @@ pub fn file(relative: &str) -> Option<PathBuf> {
         None
     }
 }
+
+/// Optional real-world ZIM directory set via `ZIMZ_TEST_ZIM_DIR` (local soak tests;
+/// always optional even under [`REQUIRE_ENV`]).
+pub fn local_library() -> Option<PathBuf> {
+    let Some(raw) = std::env::var_os("ZIMZ_TEST_ZIM_DIR") else {
+        eprintln!("skipping: ZIMZ_TEST_ZIM_DIR not set");
+        return None;
+    };
+    let dir = PathBuf::from(raw);
+    if dir.is_dir() {
+        Some(dir)
+    } else {
+        eprintln!(
+            "skipping: ZIMZ_TEST_ZIM_DIR={} is not a directory",
+            dir.display()
+        );
+        None
+    }
+}

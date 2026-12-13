@@ -36,7 +36,8 @@ pub use health::{
 };
 pub use image::{ImageKind, ImageRequest, ImageResponse};
 pub use library::{
-    ExtractCacheStats, Library, LibraryConfig, Resolved, ScanFailure, Slot, discover_files,
+    DEFAULT_CLUSTER_CACHE_MB, DEFAULT_EXTRACT_CACHE_MB, ExtractCacheStats, Library, LibraryConfig,
+    ListArchivesResponse, Resolved, ScanFailure, Slot, discover_files,
 };
 pub use search::{ModeSelect, SearchHit, SearchRequest, SearchResponse};
 pub use suggest::{SuggestRequest, SuggestResponse, SuggestionHit};

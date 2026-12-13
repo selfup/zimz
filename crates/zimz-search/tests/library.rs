@@ -6,22 +6,15 @@
 //! index, an archive with no index at all, duplicate names and a corrupt file.
 #![allow(clippy::many_single_char_names)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::OnceLock;
 
 use zimz_search::{
     ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest, ImageKind,
     ImageRequest, Library, LibraryConfig, LinksRequest, Mode, ModeSelect, SearchRequest,
     SuggestRequest, Verify,
 };
-
-fn fixture_root() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zim-testing-suite/data");
-    assert!(
-        root.is_dir(),
-        "fixtures missing; run scripts/fetch-fixtures.sh"
-    );
-    root
-}
+use zimz_testkit::fixtures;
 
 const CLIMATE: &str = "wikipedia_en_climate_change";
 
@@ -35,50 +28,42 @@ fn link(dir: &Path, name: &str, target: &Path) {
     std::os::unix::fs::symlink(target, dir.join(name)).expect("symlink");
 }
 
-fn build(config: impl FnOnce(&mut LibraryConfig)) -> Fixture {
-    let root = fixture_root();
+fn build(config: impl FnOnce(&mut LibraryConfig)) -> Option<Fixture> {
+    let climate = fixtures::file("withns/wikipedia_en_climate_change_mini_2024-06.zim")?;
+    let small = fixtures::file("nons/small.zim")?;
+    let small_withns = fixtures::file("withns/small.zim")?;
+    let wikibooks_new = fixtures::file("nons/wikibooks_be_all_nopic_2017-02.zim")?;
+    let wikibooks_old = fixtures::file("withns/wikibooks_be_all_nopic_2017-02.zim")?;
+    let broken = fixtures::file("nons/invalid.smaller_than_header.zim")?;
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    link(
-        d,
-        "climate.zim",
-        &root.join("withns/wikipedia_en_climate_change_mini_2024-06.zim"),
-    );
-    link(d, "small.zim", &root.join("nons/small.zim"));
-    link(d, "small_withns.zim", &root.join("withns/small.zim"));
-    link(
-        d,
-        "wikibooks_new.zim",
-        &root.join("nons/wikibooks_be_all_nopic_2017-02.zim"),
-    );
-    link(d, "notes.txt", &root.join("nons/small.zim"));
+    link(d, "climate.zim", &climate);
+    link(d, "small.zim", &small);
+    link(d, "small_withns.zim", &small_withns);
+    link(d, "wikibooks_new.zim", &wikibooks_new);
+    link(d, "notes.txt", &small);
     std::fs::create_dir(d.join("sub")).unwrap();
-    link(
-        &d.join("sub"),
-        "wikibooks_old.zim",
-        &root.join("withns/wikibooks_be_all_nopic_2017-02.zim"),
-    );
-    link(
-        &d.join("sub"),
-        "broken.zim",
-        &root.join("nons/invalid.smaller_than_header.zim"),
-    );
+    link(&d.join("sub"), "wikibooks_old.zim", &wikibooks_old);
+    link(&d.join("sub"), "broken.zim", &broken);
     let mut cfg = LibraryConfig {
         dirs: vec![d.to_path_buf()],
         ..LibraryConfig::default()
     };
     config(&mut cfg);
     let library = Library::scan(cfg).expect("scan");
-    Fixture { _dir: dir, library }
+    Some(Fixture { _dir: dir, library })
 }
 
-fn lib() -> Fixture {
-    build(|_| {})
+fn lib() -> Option<&'static Fixture> {
+    static SHARED: OnceLock<Option<Fixture>> = OnceLock::new();
+    SHARED.get_or_init(|| build(|_| {})).as_ref()
 }
 
 #[test]
 fn scan_builds_a_catalogue_with_unique_names() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let mut names: Vec<&str> = lib.archives().map(|a| a.name.as_str()).collect();
     names.sort_unstable();
@@ -138,16 +123,21 @@ fn scan_builds_a_catalogue_with_unique_names() {
 
 #[test]
 fn non_recursive_scan_skips_subdirectories() {
-    let f = build(|c| c.recursive = false);
+    let Some(f) = build(|c| c.recursive = false) else {
+        return;
+    };
     assert_eq!(f.library.len(), 4);
     assert!(f.library.failures().is_empty());
 }
 
 #[test]
 fn explicit_files_and_priorities() {
-    let root = fixture_root();
+    let Some(climate) = fixtures::file("withns/wikipedia_en_climate_change_mini_2024-06.zim")
+    else {
+        return;
+    };
     let lib = Library::scan(LibraryConfig {
-        files: vec![root.join("withns/wikipedia_en_climate_change_mini_2024-06.zim")],
+        files: vec![climate],
         priorities: vec![("wikipedia_*".into(), 2.5)],
         ..LibraryConfig::default()
     })
@@ -158,7 +148,9 @@ fn explicit_files_and_priorities() {
 
 #[test]
 fn select_by_name_glob_and_list() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let all = lib.select(&[]).unwrap();
     assert_eq!(all.len(), 5);
@@ -180,7 +172,9 @@ fn select_by_name_glob_and_list() {
 
 #[test]
 fn fulltext_search_ranks_exact_title_first_and_snippets() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("greenhouse gas emissions");
     req.archives = vec![CLIMATE.into()];
     let res = f.library.search(&req).unwrap();
@@ -218,7 +212,9 @@ fn fulltext_search_ranks_exact_title_first_and_snippets() {
 
 #[test]
 fn search_without_snippets_is_cheap_and_searches_everything() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("methane");
     req.snippet_chars = 0;
     let res = f.library.search(&req).unwrap();
@@ -230,7 +226,9 @@ fn search_without_snippets_is_cheap_and_searches_everything() {
 
 #[test]
 fn pagination_is_stable_and_cursor_is_validated() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("carbon dioxide");
     req.limit = 5;
     req.snippet_chars = 0;
@@ -263,7 +261,9 @@ fn pagination_is_stable_and_cursor_is_validated() {
 
 #[test]
 fn or_fallback_marks_partial_hits() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("methane zzzzqqqx");
     req.snippet_chars = 0;
     let res = f.library.search(&req).unwrap();
@@ -290,7 +290,9 @@ fn or_fallback_marks_partial_hits() {
 
 #[test]
 fn quoted_phrases_are_verified_in_the_text() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     // Plain AND finds articles mentioning all three words anywhere; the phrase requires
     // them adjacent and in order (punctuation ignored, like Xapian positions), which
     // "removal dioxide carbon" never is.
@@ -351,7 +353,9 @@ fn quoted_phrases_are_verified_in_the_text() {
 
 #[test]
 fn min_score_filters_and_empty_query_is_rejected() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("carbon");
     req.snippet_chars = 0;
     req.min_score = Some(0.99);
@@ -362,11 +366,16 @@ fn min_score_filters_and_empty_query_is_rejected() {
         f.library.search(&SearchRequest::new("   ")),
         Err(Error::Invalid(_))
     ));
+    let mut nan = SearchRequest::new("carbon");
+    nan.min_score = Some(f64::NAN);
+    assert!(matches!(f.library.search(&nan), Err(Error::Invalid(_))));
 }
 
 #[test]
 fn title_and_listing_modes_serve_archives_without_fulltext() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = SearchRequest::new("Test");
     req.archives = vec!["small".into()];
     let res = f.library.search(&req).unwrap();
@@ -401,7 +410,9 @@ fn title_and_listing_modes_serve_archives_without_fulltext() {
 
 #[test]
 fn suggestions_are_federated_and_exact_titles_first() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let res = f
         .library
         .suggest(&SuggestRequest {
@@ -476,7 +487,9 @@ fn article(archive: &str, path: &str) -> ArticleRequest {
 
 #[test]
 fn read_article_windows_sections_and_path_forms() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let mut req = article(CLIMATE, "A/Carbon_dioxide");
     req.max_chars = 500;
@@ -575,7 +588,9 @@ fn read_article_windows_sections_and_path_forms() {
 
 #[test]
 fn links_resolve_targets_and_paginate() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let r = f
         .library
         .links(&LinksRequest {
@@ -609,7 +624,9 @@ fn links_resolve_targets_and_paginate() {
 
 #[test]
 fn context_packs_excerpts_under_budget_with_citations() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = ContextRequest::new("greenhouse gas emissions agriculture");
     req.budget_chars = 3000;
     req.per_hit_chars = 600;
@@ -644,7 +661,9 @@ fn context_packs_excerpts_under_budget_with_citations() {
 
 #[test]
 fn context_budget_stops_packing() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let mut req = ContextRequest::new("carbon");
     req.budget_chars = 700;
     req.per_hit_chars = 600;
@@ -663,7 +682,11 @@ fn context_budget_stops_packing() {
 
 #[test]
 fn health_reports_indexes_caches_and_failures() {
-    let f = lib();
+    // Uses a fresh library so cache-counter equality checks cannot race with
+    // concurrent tests sharing the process-wide fixture.
+    let Some(f) = build(|_| {}) else {
+        return;
+    };
     let lib = &f.library;
     let r = lib
         .health(&HealthRequest {
@@ -763,8 +786,10 @@ fn serde_round_trip_of_requests() {
 
 #[test]
 fn document_for_snippet_checks_extract_cache_and_avoids_forced_cluster_cache() {
+    let Some(src) = fixtures::file("nons/wikipedia_en_climate_change_mini_2024-06.zim") else {
+        return;
+    };
     let dir = tempfile::tempdir().unwrap();
-    let src = fixture_root().join("nons/wikipedia_en_climate_change_mini_2024-06.zim");
     link(dir.path(), "climate.zim", &src);
     let lib = Library::scan(LibraryConfig {
         dirs: vec![dir.path().to_path_buf()],
@@ -792,23 +817,56 @@ fn document_for_snippet_checks_extract_cache_and_avoids_forced_cluster_cache() {
         .expect("compressed content item at blob 0");
 
     let before_clusters = archive.cluster_cache_stats().0;
+    let before_misses = lib.extract_cache_stats().misses;
     let first = lib.document_for_snippet(idx, &dirent).unwrap();
     assert_eq!(
         archive.cluster_cache_stats().0,
         before_clusters,
         "snippet extraction of an early blob should stream without caching the full cluster"
     );
+    assert_eq!(
+        lib.extract_cache_stats().misses,
+        before_misses + 1,
+        "an uncached snippet extraction counts as one miss, not three"
+    );
 
     // Repeat call hits extract_cache directly without touching the archive again.
-    let before_hits = lib.extract_cache_stats().hits;
+    let before = lib.extract_cache_stats();
     let second = lib.document_for_snippet(idx, &dirent).unwrap();
     assert!(std::sync::Arc::ptr_eq(&first, &second));
-    assert_eq!(lib.extract_cache_stats().hits, before_hits + 1);
+    let after = lib.extract_cache_stats();
+    assert_eq!(after.hits, before.hits + 1);
+    assert_eq!(after.misses, before.misses);
+}
+
+#[test]
+fn read_article_clamps_zero_max_chars_to_make_progress() {
+    let Some(f) = lib() else {
+        return;
+    };
+    let mut req = ArticleRequest {
+        archive: CLIMATE.into(),
+        path: "Carbon dioxide".into(),
+        format: Format::Markdown,
+        section: None,
+        sections: Vec::new(),
+        offset: 0,
+        max_chars: 0,
+    };
+    let r = f.library.read_article(&req).unwrap();
+    assert_eq!(r.content.chars().count(), 1);
+    assert_eq!(r.next_offset, Some(1));
+    req.format = Format::Html;
+    let html = f.library.read_article(&req).unwrap();
+    assert_eq!(html.content.chars().count(), 1);
+    assert_eq!(html.next_offset, Some(1));
 }
 
 #[test]
 fn archives_can_be_selected_by_language_and_category() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let all = f.library.select(&[]).unwrap();
     // No filters is plain `select`.
     assert_eq!(f.library.select_filtered(&[], None, None).unwrap(), all);
@@ -859,7 +917,9 @@ fn archives_can_be_selected_by_language_and_category() {
 
 #[test]
 fn find_in_article_locates_passages_that_read_article_can_continue_from() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let found = lib
         .find_in_article(&FindRequest::new(
@@ -939,7 +999,9 @@ const WEBP: &str = "I/Nokia_Battery.jpg.webp";
 
 #[test]
 fn read_image_returns_the_stored_bytes_with_a_media_type_and_citation() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
 
     let r = lib.read_image(&image(CLIMATE, WEBP)).unwrap();
@@ -996,7 +1058,9 @@ fn read_image_returns_the_stored_bytes_with_a_media_type_and_citation() {
 /// The wikibooks archive holds GIFs, in both namespace schemes.
 #[test]
 fn read_image_serves_gifs_from_old_and_new_scheme_archives() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     for (archive, path, canonical) in [
         ("wikibooks_new", "s/ajax-loader.gif", "s/ajax-loader.gif"),
@@ -1016,7 +1080,9 @@ fn read_image_serves_gifs_from_old_and_new_scheme_archives() {
 
 #[test]
 fn read_image_enforces_the_size_limit_before_reading_the_image() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let size = lib.read_image(&image(CLIMATE, WEBP)).unwrap().bytes;
     assert!(
@@ -1049,7 +1115,9 @@ fn read_image_enforces_the_size_limit_before_reading_the_image() {
 
 #[test]
 fn read_image_refuses_what_is_not_an_image_and_read_article_points_to_it() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let err = lib
         .read_image(&image(CLIMATE, "A/Carbon_dioxide"))
@@ -1077,7 +1145,9 @@ fn read_image_refuses_what_is_not_an_image_and_read_article_points_to_it() {
 /// The destinations an article's Markdown shows are exactly what `read_image` accepts.
 #[test]
 fn every_image_an_article_links_can_be_read() {
-    let f = lib();
+    let Some(f) = lib() else {
+        return;
+    };
     let lib = &f.library;
     let mut req = article(CLIMATE, "A/index");
     req.max_chars = 1 << 20;

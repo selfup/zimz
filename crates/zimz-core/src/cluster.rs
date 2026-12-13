@@ -203,52 +203,91 @@ fn parse_offsets(
     Ok(offsets)
 }
 
+pub(crate) fn missing_blob(cluster: u32, blob: u32) -> Error {
+    Error::corrupt(format!("blob {blob} does not exist in cluster {cluster}"))
+}
+
+#[derive(Clone, Copy)]
+struct ClusterHeader {
+    compression: Compression,
+    extended: bool,
+    width: usize,
+    payload_start: u64,
+}
+
+impl ClusterHeader {
+    fn read(source: &dyn Source, offset: u64) -> Result<Self> {
+        let info = source.slice(offset, 1)?[0];
+        let compression = Compression::from_info_byte(info)?;
+        let extended = info & EXTENDED_FLAG != 0;
+        let width = if extended { 8 } else { 4 };
+        Ok(Self {
+            compression,
+            extended,
+            width,
+            payload_start: offset + 1,
+        })
+    }
+}
+
+fn decode_with<T>(
+    source: &dyn Source,
+    hdr: ClusterHeader,
+    run: impl FnOnce(&mut dyn Read) -> Result<T>,
+) -> Result<T> {
+    match source.contiguous_tail(hdr.payload_start) {
+        Some(tail) => with_decoder(hdr.compression, tail, run),
+        None => with_decoder(hdr.compression, buffered(source, hdr.payload_start), run),
+    }
+}
+
+fn read_uncompressed(
+    source: &dyn Source,
+    index: u32,
+    hdr: ClusterHeader,
+    cfg: &ClusterReadConfig,
+) -> Result<ClusterData> {
+    let remaining = source.len().saturating_sub(hdr.payload_start);
+    let head = source.slice(hdr.payload_start, hdr.width.min(remaining as usize))?;
+    if head.len() < hdr.width {
+        return Err(Error::corrupt("cluster is too short for an offset table"));
+    }
+    let first = read_le(&head, 0, hdr.width);
+    let table_size = table_len(first, hdr.width, cfg.max_blobs)?;
+    if table_size as u64 > remaining {
+        return Err(Error::corrupt("offset of first blob in cluster is invalid"));
+    }
+    let table = source.slice(hdr.payload_start, table_size)?;
+    let offsets = parse_offsets(&table, hdr.width, cfg.max_blobs, Some(remaining))?;
+    Ok(ClusterData {
+        index,
+        compression: hdr.compression,
+        extended: hdr.extended,
+        offsets,
+        payload: Payload::Direct {
+            base: hdr.payload_start,
+        },
+    })
+}
+
 pub(crate) fn read_cluster(
     source: &dyn Source,
     index: u32,
     offset: u64,
     cfg: &ClusterReadConfig,
 ) -> Result<ClusterData> {
-    let info = source.slice(offset, 1)?[0];
-    let compression = Compression::from_info_byte(info)?;
-    let extended = info & EXTENDED_FLAG != 0;
-    let width: usize = if extended { 8 } else { 4 };
-    let payload_start = offset + 1;
-    if compression.is_compressed() {
-        let run = |r: &mut dyn Read| read_payload(r, width, cfg);
-        let (data, offsets) = match source.contiguous_tail(payload_start) {
-            Some(tail) => with_decoder(compression, tail, run)?,
-            None => with_decoder(compression, buffered(source, payload_start), run)?,
-        };
+    let hdr = ClusterHeader::read(source, offset)?;
+    if hdr.compression.is_compressed() {
+        let (data, offsets) = decode_with(source, hdr, |r| read_payload(r, hdr.width, cfg))?;
         Ok(ClusterData {
             index,
-            compression,
-            extended,
+            compression: hdr.compression,
+            extended: hdr.extended,
             offsets,
             payload: Payload::Owned(data),
         })
     } else {
-        let remaining = source.len().saturating_sub(payload_start);
-        let head = source.slice(payload_start, width.min(remaining as usize))?;
-        if head.len() < width {
-            return Err(Error::corrupt("cluster is too short for an offset table"));
-        }
-        let first = read_le(&head, 0, width);
-        let w = width as u64;
-        if !first.is_multiple_of(w) || first == 0 || first / w * w > remaining {
-            return Err(Error::corrupt("offset of first blob in cluster is invalid"));
-        }
-        let table = source.slice(payload_start, (first / w * w) as usize)?;
-        let offsets = parse_offsets(&table, width, cfg.max_blobs, Some(remaining))?;
-        Ok(ClusterData {
-            index,
-            compression,
-            extended,
-            offsets,
-            payload: Payload::Direct {
-                base: payload_start,
-            },
-        })
+        read_uncompressed(source, index, hdr, cfg)
     }
 }
 
@@ -285,10 +324,7 @@ fn read_offset_table(
     }
     let table_size = table_len(read_le(&data, 0, width), width, cfg.max_blobs)?;
     if table_size as u64 > cfg.max_decompressed {
-        return Err(Error::ClusterTooLarge {
-            size: table_size as u64,
-            limit: cfg.max_decompressed,
-        });
+        return Err(too_large(table_size as u64, cfg));
     }
     // The table size is only a claim until the data is there, so cap the initial
     // reservation and let the buffer grow with what the decoder actually produces.
@@ -297,7 +333,7 @@ fn read_offset_table(
         .read_to_end(&mut data)
         .map_err(|e| Error::Decode(e.to_string()))?;
     if data.len() != table_size {
-        return Err(Error::corrupt("cluster ends before the requested blob"));
+        return Err(Error::corrupt("cluster ends inside its offset table"));
     }
     let offsets = parse_offsets(&data, width, cfg.max_blobs, None)?;
     Ok((data, offsets))
@@ -374,6 +410,24 @@ fn skip_bytes(r: &mut dyn Read, mut n: u64) -> Result<u64> {
     Ok(skipped)
 }
 
+fn blob_bounds(
+    offsets: &[u64],
+    index: u32,
+    blob: u32,
+    cfg: &ClusterReadConfig,
+) -> Result<(u64, u64, u64)> {
+    let (start, end) = offsets
+        .get(blob as usize)
+        .zip(offsets.get(blob as usize + 1))
+        .map(|(&s, &e)| (s, e))
+        .ok_or_else(|| missing_blob(index, blob))?;
+    let total = offsets[offsets.len() - 1];
+    if total > cfg.max_decompressed {
+        return Err(too_large(total, cfg));
+    }
+    Ok((start, end, total))
+}
+
 /// Decode a whole compressed payload: the offset table, then the blobs.
 fn read_payload(
     r: &mut dyn Read,
@@ -382,6 +436,9 @@ fn read_payload(
 ) -> Result<(Vec<u8>, Vec<u64>)> {
     let (mut data, offsets) = read_offset_table(r, width, cfg)?;
     let total = offsets[offsets.len() - 1];
+    if total > cfg.max_decompressed {
+        return Err(too_large(total, cfg));
+    }
     read_rest(r, &mut data, total, cfg)?;
     Ok((data, offsets))
 }
@@ -394,36 +451,15 @@ pub(crate) fn read_cluster_blob_size(
     blob: u32,
     cfg: &ClusterReadConfig,
 ) -> Result<StreamedSize> {
-    let info = source.slice(offset, 1)?[0];
-    let compression = Compression::from_info_byte(info)?;
-    if !compression.is_compressed() {
-        return read_cluster(source, index, offset, cfg).map(StreamedSize::Cluster);
+    let hdr = ClusterHeader::read(source, offset)?;
+    if !hdr.compression.is_compressed() {
+        return read_uncompressed(source, index, hdr, cfg).map(StreamedSize::Cluster);
     }
-    let extended = info & EXTENDED_FLAG != 0;
-    let width: usize = if extended { 8 } else { 4 };
-    let payload_start = offset + 1;
-    let run = |r: &mut dyn Read| -> Result<StreamedSize> {
-        let (_data, offsets) = read_offset_table(r, width, cfg)?;
-        let (start, end) = offsets
-            .get(blob as usize)
-            .zip(offsets.get(blob as usize + 1))
-            .map(|(s, e)| (*s, *e))
-            .ok_or_else(|| {
-                Error::corrupt(format!("blob {blob} does not exist in cluster {index}"))
-            })?;
-        let total = offsets[offsets.len() - 1];
-        if total > cfg.max_decompressed {
-            return Err(Error::ClusterTooLarge {
-                size: total,
-                limit: cfg.max_decompressed,
-            });
-        }
+    decode_with(source, hdr, |r| {
+        let (_data, offsets) = read_offset_table(r, hdr.width, cfg)?;
+        let (start, end, _total) = blob_bounds(&offsets, index, blob, cfg)?;
         Ok(StreamedSize::Size(end - start))
-    };
-    match source.contiguous_tail(payload_start) {
-        Some(tail) => with_decoder(compression, tail, run),
-        None => with_decoder(compression, buffered(source, payload_start), run),
-    }
+    })
 }
 
 /// Read one blob of a compressed cluster without decoding the rest of it.
@@ -432,7 +468,7 @@ pub(crate) fn read_cluster_blob_size(
 /// the cluster. When the blob ends in the second half of the payload (known from the
 /// offset table) the remainder is decoded as well and the whole cluster is returned
 /// instead, so that the caller can cache it. Uncompressed clusters go through
-/// [`read_cluster`] and come back as [`StreamedBlob::Cluster`].
+/// [`read_uncompressed`] and come back as [`StreamedBlob::Cluster`].
 ///
 /// A blob that is truncated, or an offset table that disagrees with the payload, is
 /// reported as corruption just like in [`read_cluster`], except that blobs and offsets
@@ -444,37 +480,22 @@ pub(crate) fn read_cluster_blob(
     blob: u32,
     cfg: &ClusterReadConfig,
 ) -> Result<StreamedBlob> {
-    let info = source.slice(offset, 1)?[0];
-    let compression = Compression::from_info_byte(info)?;
-    if !compression.is_compressed() {
-        return read_cluster(source, index, offset, cfg).map(StreamedBlob::Cluster);
+    let hdr = ClusterHeader::read(source, offset)?;
+    if !hdr.compression.is_compressed() {
+        return read_uncompressed(source, index, hdr, cfg).map(StreamedBlob::Cluster);
     }
-    let extended = info & EXTENDED_FLAG != 0;
-    let width: usize = if extended { 8 } else { 4 };
-    let payload_start = offset + 1;
-    let run = |r: &mut dyn Read| -> Result<StreamedBlob> {
-        let (mut data, offsets) = read_offset_table(r, width, cfg)?;
+    decode_with(source, hdr, |r| {
+        let (mut data, offsets) = read_offset_table(r, hdr.width, cfg)?;
         let table_size = data.len();
-
-        let (start, end) = offsets
-            .get(blob as usize)
-            .zip(offsets.get(blob as usize + 1))
-            .map(|(s, e)| (*s, *e))
-            .ok_or_else(|| {
-                Error::corrupt(format!("blob {blob} does not exist in cluster {index}"))
-            })?;
-        let total = offsets[offsets.len() - 1];
-        if total > cfg.max_decompressed {
-            return Err(too_large(total, cfg));
-        }
+        let (start, end, total) = blob_bounds(&offsets, index, blob, cfg)?;
 
         if end.saturating_mul(2) > total {
             // Late in the cluster: finish the job and keep everything.
             read_rest(r, &mut data, total, cfg)?;
             return Ok(StreamedBlob::Cluster(ClusterData {
                 index,
-                compression,
-                extended,
+                compression: hdr.compression,
+                extended: hdr.extended,
                 offsets,
                 payload: Payload::Owned(data),
             }));
@@ -493,11 +514,7 @@ pub(crate) fn read_cluster_blob(
             return Err(Error::corrupt("cluster ends before the requested blob"));
         }
         Ok(StreamedBlob::Blob(out))
-    };
-    match source.contiguous_tail(payload_start) {
-        Some(tail) => with_decoder(compression, tail, run),
-        None => with_decoder(compression, buffered(source, payload_start), run),
-    }
+    })
 }
 
 #[cfg(test)]

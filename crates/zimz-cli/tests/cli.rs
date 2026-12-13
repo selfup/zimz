@@ -12,16 +12,8 @@ use std::process::{Command, Output};
 const CLIMATE: &str = "nons/wikipedia_en_climate_change_mini_2024-06.zim";
 const SMALL: &str = "nons/small.zim";
 
-fn fixture(name: &str) -> PathBuf {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/zim-testing-suite/data")
-        .join(name);
-    assert!(
-        p.is_file(),
-        "fixture missing: {} (run scripts/fetch-fixtures.sh)",
-        p.display()
-    );
-    p
+fn fixture(name: &str) -> Option<PathBuf> {
+    zimz_testkit::fixtures::file(name)
 }
 
 /// Run `zimz` with `args`, asserting the exit code. Returns the raw output so callers can
@@ -60,16 +52,18 @@ fn stderr(out: &Output) -> String {
 /// A temp directory linking the climate archive under a stable name so the catalogue
 /// name (from the `Name` metadata, else the file stem) does not depend on the fixture
 /// file name.
-fn library_dir() -> tempfile::TempDir {
+fn library_dir() -> Option<tempfile::TempDir> {
+    let climate = fixture(CLIMATE)?;
+    let small = fixture(SMALL)?;
     let dir = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink(fixture(CLIMATE), dir.path().join("climate.zim")).unwrap();
-    std::os::unix::fs::symlink(fixture(SMALL), dir.path().join("small.zim")).unwrap();
-    dir
+    std::os::unix::fs::symlink(climate, dir.path().join("climate.zim")).unwrap();
+    std::os::unix::fs::symlink(small, dir.path().join("small.zim")).unwrap();
+    Some(dir)
 }
 
 #[test]
 fn info_reports_header_metadata_and_indexes() {
-    let f = fixture(CLIMATE);
+    let Some(f) = fixture(CLIMATE) else { return };
     let out = zimz(&["info", f.to_str().unwrap()], true);
     let s = stdout(&out);
     assert!(s.contains("zim version: 6.2"), "{s}");
@@ -85,7 +79,7 @@ fn info_reports_header_metadata_and_indexes() {
 
 #[test]
 fn ls_prints_path_title_and_kind() {
-    let f = fixture(SMALL);
+    let Some(f) = fixture(SMALL) else { return };
     let out = zimz(
         &["ls", f.to_str().unwrap(), "--ns", "C", "--limit", "5"],
         true,
@@ -102,7 +96,7 @@ fn ls_prints_path_title_and_kind() {
 
 #[test]
 fn cat_writes_entry_bytes_to_stdout() {
-    let f = fixture(SMALL);
+    let Some(f) = fixture(SMALL) else { return };
     let out = zimz(&["cat", f.to_str().unwrap(), "C/main.html"], true);
     // Raw bytes go to stdout unmodified: a real HTML document, not a rendering.
     assert!(
@@ -114,14 +108,14 @@ fn cat_writes_entry_bytes_to_stdout() {
 
 #[test]
 fn check_passes_on_a_valid_archive() {
-    let f = fixture(SMALL);
+    let Some(f) = fixture(SMALL) else { return };
     let out = zimz(&["check", f.to_str().unwrap()], true);
     assert!(stdout(&out).contains("ok:"), "{}", stdout(&out));
 }
 
 #[test]
 fn extract_outline_lists_headings() {
-    let f = fixture(CLIMATE);
+    let Some(f) = fixture(CLIMATE) else { return };
     let out = zimz(
         &["extract", f.to_str().unwrap(), "Carbon_cycle", "--outline"],
         true,
@@ -133,7 +127,7 @@ fn extract_outline_lists_headings() {
 
 #[test]
 fn search_uses_one_archive_index() {
-    let f = fixture(CLIMATE);
+    let Some(f) = fixture(CLIMATE) else { return };
     let out = zimz(&["search", f.to_str().unwrap(), "carbon", "-n", "3"], true);
     let s = stdout(&out);
     assert!(s.contains("matches for \"carbon\""), "{s}");
@@ -144,7 +138,7 @@ fn search_uses_one_archive_index() {
 
 #[test]
 fn suggest_completes_titles() {
-    let f = fixture(CLIMATE);
+    let Some(f) = fixture(CLIMATE) else { return };
     let out = zimz(&["suggest", f.to_str().unwrap(), "carbo", "-n", "3"], true);
     let s = stdout(&out);
     assert!(s.contains("matching titles for \"carbo\""), "{s}");
@@ -153,7 +147,7 @@ fn suggest_completes_titles() {
 
 #[test]
 fn archives_lists_the_catalogue_with_and_without_json() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let d = dir.path().to_str().unwrap();
 
     let text = stdout(&zimz(&["archives", "--zim-dir", d], true));
@@ -173,7 +167,7 @@ fn archives_lists_the_catalogue_with_and_without_json() {
 
 #[test]
 fn directory_search_renders_text_and_json() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let d = dir.path().to_str().unwrap();
 
     let text = stdout(&zimz(&["search", d, "carbon", "-n", "3"], true));
@@ -194,7 +188,7 @@ fn directory_search_renders_text_and_json() {
 
 #[test]
 fn context_packs_cited_excerpts() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let d = dir.path().to_str().unwrap();
     let out = zimz(
         &[
@@ -217,7 +211,7 @@ fn context_packs_cited_excerpts() {
 fn broken_pipe_is_not_an_error() {
     // `zimz ls … | head` closes stdout early; the CLI must exit 0, not report a
     // BrokenPipe. `ls --limit 0` on the climate archive prints thousands of lines.
-    let f = fixture(CLIMATE);
+    let Some(f) = fixture(CLIMATE) else { return };
     let mut child = Command::new(env!("CARGO_BIN_EXE_zimz"))
         .args(["ls", f.to_str().unwrap(), "--limit", "0"])
         .stdout(std::process::Stdio::piped())
@@ -252,18 +246,18 @@ fn library_errors_are_reported_on_stderr_with_exit_1() {
 
 #[test]
 fn missing_entry_and_empty_query_are_errors() {
-    let f = fixture(SMALL);
+    let Some(f) = fixture(SMALL) else { return };
     let out = zimz(&["cat", f.to_str().unwrap(), "C/DoesNotExist"], false);
     assert!(stderr(&out).contains("entry not found"), "{}", stderr(&out));
 
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let out = zimz(&["search", dir.path().to_str().unwrap(), ""], false);
     assert!(stderr(&out).contains("query is empty"), "{}", stderr(&out));
 }
 
 #[test]
 fn bad_cursor_is_rejected() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let out = zimz(
         &[
             "search",
@@ -354,7 +348,7 @@ fn by_id(responses: &[serde_json::Value], id: u64) -> serde_json::Value {
 
 #[test]
 fn mcp_stdio_handshakes_and_calls_tools() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let (res, err) = mcp_session(
         dir.path(),
         &[
@@ -424,7 +418,7 @@ fn mcp_stdio_handshakes_and_calls_tools() {
 
 #[test]
 fn mcp_stdio_reports_library_errors_as_tool_errors() {
-    let dir = library_dir();
+    let Some(dir) = library_dir() else { return };
     let (res, _) = mcp_session(
         dir.path(),
         &[serde_json::json!({

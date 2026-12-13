@@ -18,7 +18,7 @@ pub fn may_create() -> bool {
 /// Whether the golden at `path` should be (re)written now: on request, or when it is
 /// missing and may be created.
 pub fn write_requested(path: &Path) -> bool {
-    std::env::var_os(UPDATE_ENV).is_some() || (!path.exists() && may_create())
+    crate::flag(UPDATE_ENV) || (!path.exists() && may_create())
 }
 
 /// Compare `rendered` with the golden file at `path` (trailing whitespace ignored).

@@ -12,7 +12,10 @@ use scraper::{ElementRef, Html, Selector, node::Node};
 use zimz_core::{Archive, Dirent};
 
 use crate::document::Document;
-use crate::render::{RenderOptions, content_root, html_title, prepare, render, render_text};
+use crate::render::{
+    RenderOptions, compile_union, content_root, html_title, prepare_with_selector, render,
+    render_text,
+};
 use crate::vtt;
 use crate::{Error, Result};
 
@@ -126,7 +129,6 @@ impl Adapter {
                 "#contentSub",
                 ".mw-indicators",
                 ".vector-toc",
-                ".mw-cite-backlink",
                 ".error",
                 "#References",
                 "#External_links",
@@ -177,6 +179,31 @@ impl Adapter {
             Self::LibreTexts => &[".mt-icon-article", "nav", ".sr-only"],
             Self::YouTube => &[],
         }
+    }
+
+    /// Precompiled union of [`Adapter::prune_selectors`], parsed once per adapter.
+    fn prune_selector(self) -> Option<&'static Selector> {
+        static CACHE: LazyLock<[Option<Selector>; 7]> = LazyLock::new(|| {
+            [
+                compile_union(Adapter::MwOffliner.prune_selectors()),
+                compile_union(Adapter::DevDocs.prune_selectors()),
+                compile_union(Adapter::Zimit.prune_selectors()),
+                compile_union(Adapter::Gutenberg.prune_selectors()),
+                compile_union(Adapter::LibreTexts.prune_selectors()),
+                compile_union(Adapter::YouTube.prune_selectors()),
+                compile_union(Adapter::Generic.prune_selectors()),
+            ]
+        });
+        let idx = match self {
+            Self::MwOffliner => 0,
+            Self::DevDocs => 1,
+            Self::Zimit => 2,
+            Self::Gutenberg => 3,
+            Self::LibreTexts => 4,
+            Self::YouTube => 5,
+            Self::Generic => 6,
+        };
+        CACHE[idx].as_ref()
     }
 }
 
@@ -230,7 +257,7 @@ pub fn extract_html(
     title_hint: Option<&str>,
     opts: &RenderOptions<'_>,
 ) -> Document {
-    let mut doc = prepare(html, adapter.content_selectors(), adapter.prune_selectors());
+    let mut doc = prepare_with_selector(html, adapter.prune_selector());
     if adapter == Adapter::LibreTexts {
         resolve_chapter_links(&mut doc);
     }
@@ -270,6 +297,19 @@ fn read_string(archive: &Archive, ns: u8, path: &str) -> Result<Option<String>> 
     }
 }
 
+/// Slice `bytes` to at most `cap` bytes without splitting a multi-byte UTF-8 sequence.
+fn cap_utf8_bytes(bytes: &[u8], cap: Option<usize>) -> &[u8] {
+    let Some(cap) = cap else {
+        return bytes;
+    };
+    let mut end = cap.min(bytes.len());
+    // Back up past UTF-8 continuation bytes (`0b10xxxxxx`) to a character boundary.
+    while end > 0 && end < bytes.len() && (bytes[end] & 0xC0) == 0x80 {
+        end -= 1;
+    }
+    &bytes[..end]
+}
+
 /// Extract an entry. `link_prefix` becomes the prefix of internal link targets in the
 /// Markdown (e.g. `zim://wikipedia_en_all/`).
 pub fn extract(
@@ -278,11 +318,36 @@ pub fn extract(
     adapter: Adapter,
     link_prefix: Option<&str>,
 ) -> Result<Document> {
-    let entry = archive.resolve(&std::sync::Arc::new(entry.clone()))?;
+    extract_capped(archive, entry, adapter, link_prefix, None)
+}
+
+/// Like [`extract`], truncating raw HTML/text source bytes to `max_source_bytes` (when
+/// `Some`) before parsing, while still honouring redirect resolution, MIME validation,
+/// and app-style scraper adapters.
+pub fn extract_capped(
+    archive: &Archive,
+    entry: &Dirent,
+    adapter: Adapter,
+    link_prefix: Option<&str>,
+    max_source_bytes: Option<usize>,
+) -> Result<Document> {
+    let resolved;
+    let entry = if entry.is_redirect() {
+        resolved = archive.resolve(&std::sync::Arc::new(entry.clone()))?;
+        resolved.as_ref()
+    } else {
+        entry
+    };
     if !entry.is_item() {
         return Err(Error::Unsupported(entry.full_path(), "not an item".into()));
     }
-    let mime = archive.mime_type(&entry).unwrap_or("").to_string();
+    let raw_mime = archive.mime_type(entry).unwrap_or("");
+    let mime = raw_mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let opts = RenderOptions {
         base_namespace: entry.namespace,
         base_path: &entry.path,
@@ -299,8 +364,8 @@ pub fn extract(
                 if let Some(json) = read_string(archive, entry.namespace, &json_path)? {
                     let v: serde_json::Value = serde_json::from_str(&json)?;
                     let body = v.get("htmlBody").and_then(|b| b.as_str()).unwrap_or("");
-                    let stub = String::from_utf8_lossy(&archive.item_data(&entry)?).into_owned();
-                    let title = html_title(&prepare(&stub, &[], &[]))
+                    let stub = String::from_utf8_lossy(&archive.item_data(entry)?).into_owned();
+                    let title = html_title(&Html::parse_document(&stub))
                         .unwrap_or_else(|| entry.title().to_string());
                     let html = format!(
                         "<html><head><title>{}</title></head><body>{body}</body></html>",
@@ -317,7 +382,7 @@ pub fn extract(
             if let Some(slug) = entry.path.strip_prefix("index/") {
                 let json_path = format!("videos/{slug}.json");
                 if let Some(json) = read_string(archive, entry.namespace, &json_path)? {
-                    return youtube_document(archive, &entry, &json_path, &json, &opts);
+                    return youtube_document(archive, entry, &json_path, &json);
                 }
             }
         }
@@ -325,8 +390,8 @@ pub fn extract(
     }
 
     if mime.starts_with("text/html") || mime.starts_with("application/xhtml") {
-        let data = archive.item_data(&entry)?;
-        let html = String::from_utf8_lossy(&data);
+        let data = archive.item_data(entry)?;
+        let html = String::from_utf8_lossy(cap_utf8_bytes(&data, max_source_bytes));
         let mut doc = extract_html(&html, adapter, Some(entry.title()), &opts);
         if doc.title.is_empty() {
             doc.title = entry.title().to_string();
@@ -334,7 +399,8 @@ pub fn extract(
         return Ok(doc);
     }
     if mime.starts_with("text/plain") || mime.starts_with("text/markdown") {
-        let text = String::from_utf8_lossy(&archive.item_data(&entry)?).into_owned();
+        let data = archive.item_data(entry)?;
+        let text = String::from_utf8_lossy(cap_utf8_bytes(&data, max_source_bytes)).into_owned();
         return Ok(Document {
             title: entry.title().to_string(),
             word_count: word_count(&text),
@@ -346,7 +412,7 @@ pub fn extract(
             source_path: entry.path.clone(),
         });
     }
-    Err(Error::Unsupported(entry.full_path(), mime))
+    Err(Error::Unsupported(entry.full_path(), raw_mime.to_string()))
 }
 
 /// Level-2 sections of synthesized Markdown (`## ` lines).
@@ -385,7 +451,6 @@ fn youtube_document(
     entry: &Dirent,
     json_path: &str,
     json: &str,
-    opts: &RenderOptions<'_>,
 ) -> Result<Document> {
     let v: serde_json::Value = serde_json::from_str(json)?;
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -454,18 +519,19 @@ fn youtube_document(
             }
         }
     }
-    let html = format!(
-        "<html><head><title>{}</title></head><body></body></html>",
-        html_escape(&title)
-    );
-    let mut doc = extract_html(&html, Adapter::YouTube, Some(&title), opts);
-    doc.title = title;
-    doc.text = md.replace("**", "").replace("## ", "").replace("# ", "");
-    doc.word_count = word_count(&doc.text);
-    doc.sections = markdown_sections(&md);
-    doc.markdown = md;
-    doc.source_path = json_path.to_string();
-    Ok(doc)
+    let text = md.replace("**", "").replace("## ", "").replace("# ", "");
+    let word_count = word_count(&text);
+    let sections = markdown_sections(&md);
+    Ok(Document {
+        title,
+        text,
+        word_count,
+        sections,
+        links: Vec::new(),
+        markdown: md,
+        adapter: Adapter::YouTube,
+        source_path: json_path.to_string(),
+    })
 }
 
 #[cfg(test)]

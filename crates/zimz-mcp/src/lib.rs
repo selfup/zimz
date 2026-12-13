@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Regis Boudinot
 
-//! `zimz-mcp` serves a [`zimz_search::Library`] over the Model Context Protocol so
-//! agents can search a directory of ZIM archives and read articles from them. Only the
-//! stdio transport is wired up; the tool surface is transport-agnostic.
+//! `zimz-mcp` serves a [`zimz_search::Library`] over the Model Context Protocol (stdio
+//! or streamable HTTP) so agents can search a directory of ZIM archives and read articles
+//! from them.
 #![allow(clippy::doc_markdown)]
 
 pub mod dto;
@@ -35,6 +35,20 @@ pub fn init_logging() {
         .try_init();
 }
 
+fn build_runtime() -> Result<tokio::runtime::Runtime, BoxError> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?)
+}
+
+fn log_ready(server: &ZimServer, message: &'static str) {
+    tracing::info!(
+        archives = server.library().len(),
+        failures = server.library().failures().len(),
+        "{message}"
+    );
+}
+
 /// Serve `library` over streamable HTTP until Ctrl-C. Full archive verification is
 /// disabled on this transport (it reads whole archives on request).
 ///
@@ -51,12 +65,8 @@ pub fn run_http(
             ..server_options(max_concurrent_calls)
         },
     );
-    tracing::info!(
-        archives = server.library().len(),
-        failures = server.library().failures().len(),
-        "library scanned"
-    );
-    http::run(server, opts)
+    log_ready(&server, "library scanned");
+    build_runtime()?.block_on(http::serve(server, opts))
 }
 
 fn server_options(max_concurrent_calls: Option<usize>) -> ServerOptions {
@@ -71,17 +81,10 @@ fn server_options(max_concurrent_calls: Option<usize>) -> ServerOptions {
 ///
 /// `max_concurrent_calls` caps tool calls running at once (default: one per CPU core).
 pub fn run_stdio(library: Library, max_concurrent_calls: Option<usize>) -> Result<(), BoxError> {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async move {
+    build_runtime()?.block_on(async move {
         let server =
             ZimServer::with_options(Arc::new(library), server_options(max_concurrent_calls));
-        tracing::info!(
-            archives = server.library().len(),
-            failures = server.library().failures().len(),
-            "zimz MCP server ready on stdio"
-        );
+        log_ready(&server, "zimz MCP server ready on stdio");
         let running = server.serve(rmcp::transport::stdio()).await?;
         let reason = running.waiting().await?;
         tracing::info!(?reason, "zimz MCP server stopped");

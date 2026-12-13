@@ -17,8 +17,8 @@ use crate::cache::{
     ClusterCache, ClusterPool, DirentCache, Entry, Flights, LeadGuard, StreamedClusters,
 };
 use crate::cluster::{
-    ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, read_cluster,
-    read_cluster_blob, read_cluster_blob_size,
+    ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, missing_blob,
+    read_cluster, read_cluster_blob, read_cluster_blob_size,
 };
 use crate::dirent::{Dirent, DirentKind, REDIRECT_HOP_LIMIT, split_long_path};
 use crate::header::{HEADER_SIZE, Header};
@@ -745,9 +745,11 @@ impl Archive {
             },
             Entry::Follow(flight) => {
                 flight.wait();
-                self.cluster_coalesced.fetch_add(1, AtomicOrdering::Relaxed);
                 match self.clusters.peek(index) {
-                    Some(data) => Coalesced::Cached(data),
+                    Some(data) => {
+                        self.cluster_coalesced.fetch_add(1, AtomicOrdering::Relaxed);
+                        Coalesced::Cached(data)
+                    }
                     None => Coalesced::Retry,
                 }
             }
@@ -760,34 +762,35 @@ impl Archive {
     pub fn blob(&self, cluster: u32, blob: u32) -> Result<Blob<'_>> {
         let data = match self.clusters.get(cluster) {
             Some(data) => data,
-            None if self.streamed.take(cluster) => self.load_cluster(cluster)?,
-            None => match self.coalesce(cluster) {
-                Coalesced::Cached(data) => data,
-                other => {
-                    // held until the cluster is cached (or the read is done), so that
-                    // threads wanting the same cluster wait instead of decoding it again
-                    let _lead = match other {
-                        Coalesced::Decode(guard) => Some(guard),
-                        _ => None,
-                    };
-                    let offset = self.cluster_offset(cluster)?;
-                    let cfg = self.cluster_read_config();
-                    match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
-                        StreamedBlob::Blob(bytes) => {
-                            self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
-                            self.streamed.mark(cluster);
-                            return Ok(Blob {
-                                inner: BlobInner::Borrowed(Cow::Owned(bytes)),
-                            });
+            None => loop {
+                match self.coalesce(cluster) {
+                    Coalesced::Cached(data) => break data,
+                    Coalesced::Decode(_lead) => {
+                        let offset = self.cluster_offset(cluster)?;
+                        let cfg = self.cluster_read_config();
+                        if self.streamed.take(cluster) {
+                            let data = read_cluster(self.source.as_ref(), cluster, offset, &cfg)?;
+                            break self.cache_cluster(data);
                         }
-                        StreamedBlob::Cluster(data) => self.cache_cluster(data),
+                        match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)?
+                        {
+                            StreamedBlob::Blob(bytes) => {
+                                self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
+                                self.streamed.mark(cluster);
+                                return Ok(Blob {
+                                    inner: BlobInner::Borrowed(Cow::Owned(bytes)),
+                                });
+                            }
+                            StreamedBlob::Cluster(data) => break self.cache_cluster(data),
+                        }
                     }
+                    Coalesced::Retry => {}
                 }
             },
         };
-        let (start, end) = data.blob_range(blob).ok_or_else(|| {
-            Error::corrupt(format!("blob {blob} does not exist in cluster {cluster}"))
-        })?;
+        let (start, end) = data
+            .blob_range(blob)
+            .ok_or_else(|| missing_blob(cluster, blob))?;
         if let Some(base) = data.direct_base() {
             let bytes = self.source.slice(base + start, (end - start) as usize)?;
             return Ok(Blob {
@@ -812,15 +815,11 @@ impl Archive {
     pub fn item_size(&self, dirent: &Dirent) -> Result<u64> {
         let (c, b) = dirent.location_or_err()?;
         if let Some(data) = self.clusters.get(c) {
-            return data
-                .blob_size(b)
-                .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")));
+            return data.blob_size(b).ok_or_else(|| missing_blob(c, b));
         }
         let _lead = match self.coalesce(c) {
             Coalesced::Cached(data) => {
-                return data.blob_size(b).ok_or_else(|| {
-                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
-                });
+                return data.blob_size(b).ok_or_else(|| missing_blob(c, b));
             }
             Coalesced::Decode(guard) => Some(guard),
             Coalesced::Retry => None,
@@ -834,9 +833,7 @@ impl Archive {
             }
             StreamedSize::Cluster(data) => {
                 let data = self.cache_cluster(data);
-                data.blob_size(b).ok_or_else(|| {
-                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
-                })
+                data.blob_size(b).ok_or_else(|| missing_blob(c, b))
             }
         }
     }
@@ -851,9 +848,7 @@ impl Archive {
         let Some(base) = data.direct_base() else {
             return Ok(None);
         };
-        let (start, end) = data
-            .blob_range(b)
-            .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")))?;
+        let (start, end) = data.blob_range(b).ok_or_else(|| missing_blob(c, b))?;
         Ok(Some(DirectAccess {
             offset: base + start,
             len: end - start,

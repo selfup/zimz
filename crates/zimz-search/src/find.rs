@@ -13,12 +13,12 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use zimz_extract::Section;
+use zimz_extract::{Document, Section};
 use zimz_glass::Analyzer;
 
 use crate::article::section_uri;
 use crate::library::Library;
-use crate::search::split_phrases;
+use crate::search::split_phrases_parts;
 use crate::{Error, Result};
 
 /// Most passages one call returns.
@@ -188,17 +188,10 @@ struct Query {
 
 impl Query {
     fn parse(analyzer: &Analyzer, query: &str) -> Result<Self> {
-        let (plain_text, phrase_texts) = split_phrases(query);
-        let phrase_stems: Vec<String> = phrase_texts
-            .iter()
-            .flat_map(|p| analyzer.terms(p))
-            .collect();
+        let (outside_text, phrase_texts) = split_phrases_parts(query);
         let mut vocab: HashMap<String, usize> = HashMap::new();
         let mut plain: Vec<usize> = Vec::new();
-        for stem in analyzer.terms(&plain_text) {
-            if phrase_stems.contains(&stem) {
-                continue; // the words of a phrase only count as part of the phrase
-            }
+        for stem in analyzer.terms(&outside_text) {
             let next = vocab.len();
             let id = *vocab.entry(stem).or_insert(next);
             if !plain.contains(&id) {
@@ -376,7 +369,7 @@ pub(crate) fn find_passages(
         // the offset is of the trimmed text, so a read from there starts on it
         let lead = raw.chars().take_while(|c| c.is_whitespace()).count();
         taken.push(RawMatch {
-            section: section_at(sections, hits[first].byte_start),
+            section: Document::section_at_in(sections, hits[first].byte_start),
             offset: offset + lead,
             text: raw.trim().to_string(),
             matched_terms: distinct,
@@ -415,9 +408,10 @@ fn passage_bounds(
     if start > 0 {
         // do not start mid-word: move up to the next word start, but not past the hit
         let head = &markdown[start..first.byte_start];
-        if let Some(skip) = head.find(char::is_whitespace) {
-            let skipped = head[..=skip].chars().count();
-            start += skip + 1;
+        if let Some((skip, ch)) = head.char_indices().find(|&(_, c)| c.is_whitespace()) {
+            let next = skip + ch.len_utf8();
+            let skipped = head[..next].chars().count();
+            start += next;
             back -= skipped.min(back);
         }
     }
@@ -437,12 +431,6 @@ fn passage_bounds(
     (start, end, offset, chars)
 }
 
-/// The deepest section containing byte `pos` of the Markdown.
-fn section_at(sections: &[Section], pos: usize) -> Option<usize> {
-    let upto = sections.partition_point(|s| s.start <= pos);
-    (0..upto).rev().find(|&i| pos < sections[i].end)
-}
-
 impl Library {
     /// Find passages for `req.query` inside one article. Unlike a search snippet, this
     /// reads the whole document, however long.
@@ -452,15 +440,13 @@ impl Library {
                 "query is empty; pass the words to look for, or a \"quoted phrase\"".into(),
             ));
         }
-        let (idx, _) = self.target_slot(&req.archive, &req.path)?;
-        let slot = &self.slots()[idx];
-        let resolved = slot.resolve_entry(&req.path)?;
-        let doc = self.document(idx, &resolved.dirent)?;
-        let uri = slot.uri(&resolved.path);
+        let opened = self.open_article(&req.archive, &req.path)?;
+        let target = opened.target;
+        let doc = opened.doc;
         let found = find_passages(
             &doc.markdown,
             &doc.sections,
-            slot.analyzer(),
+            target.slot.analyzer(),
             &req.query,
             req.max_matches.clamp(1, MAX_MATCHES),
             req.context_chars
@@ -472,7 +458,10 @@ impl Library {
             .map(|m| {
                 let section = m.section.map(|i| &doc.sections[i]);
                 FindMatch {
-                    uri: section.map_or_else(|| uri.clone(), |s| section_uri(&uri, &s.anchor)),
+                    uri: section.map_or_else(
+                        || target.uri.clone(),
+                        |s| section_uri(&target.uri, &s.anchor),
+                    ),
                     section: section.map(|s| s.title.clone()),
                     offset: m.offset,
                     text: m.text,
@@ -481,14 +470,10 @@ impl Library {
             })
             .collect();
         Ok(FindResponse {
-            archive: slot.name().to_string(),
-            path: resolved.path,
-            title: if doc.title.is_empty() {
-                resolved.dirent.title().to_string()
-            } else {
-                doc.title.clone()
-            },
-            uri,
+            archive: target.slot.name().to_string(),
+            path: target.resolved.path,
+            title: opened.title,
+            uri: target.uri,
             total_chars: doc.markdown.chars().count(),
             occurrences: found.occurrences,
             matches,
@@ -639,8 +624,35 @@ mod tests {
     fn section_lookup_finds_the_deepest_enclosing_heading() {
         let md = "lead\n\n## A\n\nbody a\n\n## B\n\nbody b\n";
         let secs = sections(md, &["A", "B"]);
-        assert_eq!(section_at(&secs, 0), None);
-        assert_eq!(section_at(&secs, md.find("body a").unwrap()), Some(0));
-        assert_eq!(section_at(&secs, md.find("body b").unwrap()), Some(1));
+        assert_eq!(Document::section_at_in(&secs, 0), None);
+        assert_eq!(
+            Document::section_at_in(&secs, md.find("body a").unwrap()),
+            Some(0)
+        );
+        assert_eq!(
+            Document::section_at_in(&secs, md.find("body b").unwrap()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn multibyte_whitespace_in_passage_bounds_does_not_panic() {
+        for ws in ['\u{00a0}', '\u{3000}'] {
+            let md = format!(
+                "{}prefix{ws}middle{ws}needle{ws}suffix{}",
+                "a".repeat(80),
+                "b".repeat(80)
+            );
+            let found = find_passages(&md, &[], &analyzer(), "needle", 1, 30).unwrap();
+            assert_eq!(found.matches.len(), 1);
+            let m = &found.matches[0];
+            assert!(m.text.contains("needle"));
+            let at: String = md
+                .chars()
+                .skip(m.offset)
+                .take(m.text.chars().count())
+                .collect();
+            assert_eq!(at, m.text);
+        }
     }
 }

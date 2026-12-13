@@ -200,8 +200,10 @@ pub fn best_snippet_with(
     let (best_lo, best_hi, best_score) = best_window(&ws, budget, mark_cost);
     // Keep the boundary tokens whole: "(word" and "word)." stay attached.
     let start = text[..ws[best_lo].start]
-        .rfind(char::is_whitespace)
-        .map_or(0, |i| i + 1);
+        .char_indices()
+        .rev()
+        .find(|&(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
     let end = text[ws[best_hi].end..]
         .find(char::is_whitespace)
         .map_or(text.len(), |i| ws[best_hi].end + i);
@@ -353,5 +355,18 @@ mod tests {
         let s = best_snippet("a fox here", idx(&["fox"]), 100, Some(("<b>", "</b>")));
         assert_eq!(s.text, "a <b>fox</b> here");
         assert_eq!((s.start, s.end), (0, 10));
+    }
+
+    #[test]
+    fn multibyte_whitespace_before_window_does_not_panic() {
+        for ws in ['\u{00a0}', '\u{3000}'] {
+            let text = format!(
+                "{}prefix{ws}fox{ws}runs{}",
+                "filler ".repeat(10),
+                " tail".repeat(10)
+            );
+            let s = best_snippet(&text, idx(&["fox"]), 30, Some(("<b>", "</b>")));
+            assert!(s.text.contains("<b>fox</b>"), "{:?}", s.text);
+        }
     }
 }

@@ -323,7 +323,7 @@ fn read_passages(doc: &Document, uri: &str, req: &ArticleRequest) -> Result<Vec<
     // Allocate short passages first so their unused share is available to longer ones.
     let mut order: Vec<_> = (0..limits.len()).collect();
     order.sort_by_key(|&i| limits[i]);
-    let mut remaining = req.max_chars;
+    let mut remaining = req.max_chars.max(1);
     for (n, i) in order.into_iter().enumerate() {
         limits[i] = limits[i].min(remaining.div_ceil(limits.len() - n));
         remaining -= limits[i];
@@ -362,7 +362,7 @@ fn raw_article(
     }
     let data = slot.archive().item_data(&resolved.dirent)?;
     let html = String::from_utf8_lossy(&data);
-    let (content, total, next) = char_window(&html, req.offset, req.max_chars);
+    let (content, total, next) = char_window(&html, req.offset, req.max_chars.max(1));
     Ok(ArticleResponse {
         archive: slot.name().to_string(),
         path: resolved.path,
@@ -386,11 +386,8 @@ fn raw_article(
 
 impl Library {
     pub fn read_article(&self, req: &ArticleRequest) -> Result<ArticleResponse> {
-        let (idx, is_citation) = self.target_slot(&req.archive, &req.path)?;
-        let slot = &self.slots()[idx];
-        let resolved = slot.resolve_entry(&req.path)?;
-        let max_chars = req.max_chars;
-        let uri = slot.uri(&resolved.path);
+        let target = self.resolve_target(&req.archive, &req.path)?;
+        let max_chars = req.max_chars.max(1);
         let fragment = req
             .path
             .trim()
@@ -404,22 +401,21 @@ impl Library {
         }
 
         if req.format == Format::Html {
-            return raw_article(slot, resolved, req, uri, fragment.is_some());
+            return raw_article(
+                target.slot,
+                target.resolved,
+                req,
+                target.uri,
+                fragment.is_some(),
+            );
         }
 
-        if let Some(mime) = slot
-            .archive()
-            .mime_type(&resolved.dirent)
-            .filter(|m| m.starts_with("image/"))
-        {
-            return Err(Error::Invalid(format!(
-                "{} is an image ({mime}), not an article; use read_image to look at it",
-                resolved.path
-            )));
-        }
-        let doc = self.document(idx, &resolved.dirent)?;
-        let selected = selected_section(&doc, req.section.as_deref(), fragment, is_citation)?;
-        let passages = read_passages(&doc, &uri, req)?;
+        let opened = self.open_resolved_article(target)?;
+        let target = opened.target;
+        let doc = opened.doc;
+        let selected =
+            selected_section(&doc, req.section.as_deref(), fragment, target.is_citation)?;
+        let passages = read_passages(&doc, &target.uri, req)?;
         let (content, total, next) = if passages.is_empty() {
             let body = match selected {
                 Some(i) => doc.section_markdown(i).unwrap_or_default(),
@@ -435,18 +431,15 @@ impl Library {
             )
         };
         let truncated = next.is_some() || passages.iter().any(|p| p.next_offset.is_some());
-        let outline = (next.is_some() && selected.is_none()).then(|| outline_items(&doc, &uri));
+        let outline =
+            (next.is_some() && selected.is_none()).then(|| outline_items(&doc, &target.uri));
         Ok(ArticleResponse {
-            archive: slot.name().to_string(),
-            path: resolved.path,
-            title: if doc.title.is_empty() {
-                resolved.dirent.title().to_string()
-            } else {
-                doc.title.clone()
-            },
+            archive: target.slot.name().to_string(),
+            path: target.resolved.path,
+            title: opened.title,
             uri: selected.map_or_else(
-                || uri.clone(),
-                |i| section_uri(&uri, &doc.sections[i].anchor),
+                || target.uri.clone(),
+                |i| section_uri(&target.uri, &doc.sections[i].anchor),
             ),
             format: if selected.is_some() || !passages.is_empty() {
                 Format::Markdown
@@ -462,69 +455,35 @@ impl Library {
             word_count: Some(doc.word_count),
             outline,
             links_count: Some(
-                doc.internal_links(slot.archive().uses_new_namespace_scheme())
+                doc.internal_links(target.slot.archive().uses_new_namespace_scheme())
                     .len(),
             ),
             section: selected.map(|i| doc.sections[i].title.clone()),
-            redirected_from: resolved.redirected_from,
+            redirected_from: target.resolved.redirected_from,
             adapter: format!("{:?}", doc.adapter),
         })
     }
 
-    /// The archive an entry request addresses: the one named in a `zim://` citation, else
-    /// `archive`. Returns its slot index and whether `path` was a citation. A citation and
-    /// an explicit `archive` must agree.
-    pub(crate) fn target_slot(&self, archive: &str, path: &str) -> Result<(usize, bool)> {
-        let cited = path
-            .trim()
-            .strip_prefix("zim://")
-            .map(|s| s.split('/').next().unwrap_or(s));
-        let name = match cited {
-            Some(name) => name,
-            None if archive.is_empty() => {
-                return Err(Error::Invalid(
-                    "archive is required unless path is a zim:// citation \
-                     (take the archive name from list_archives or a search hit)"
-                        .into(),
-                ));
-            }
-            None => archive,
-        };
-        let idx = self
-            .slot_index(name)
-            .ok_or_else(|| Error::NoSuchArchive(name.to_string()))?;
-        if cited.is_some() && !archive.is_empty() && self.slot_index(archive) != Some(idx) {
-            return Err(Error::Invalid(format!(
-                "archive {archive:?} differs from the citation's archive {name:?}; \
-                 pass the citation alone or a matching archive"
-            )));
-        }
-        Ok((idx, cited.is_some()))
-    }
-
     pub fn outline(&self, archive: &str, path: &str) -> Result<OutlineResponse> {
-        let (idx, _) = self.target_slot(archive, path)?;
-        let slot = &self.slots()[idx];
-        let resolved = slot.resolve_entry(path)?;
-        let doc = self.document(idx, &resolved.dirent)?;
-        let uri = slot.uri(&resolved.path);
+        let opened = self.open_article(archive, path)?;
+        let target = opened.target;
+        let doc = opened.doc;
         Ok(OutlineResponse {
-            archive: slot.name().to_string(),
-            sections: outline_items(&doc, &uri),
-            uri,
-            path: resolved.path,
-            title: doc.title.clone(),
+            archive: target.slot.name().to_string(),
+            sections: outline_items(&doc, &target.uri),
+            uri: target.uri,
+            path: target.resolved.path,
+            title: opened.title,
             word_count: doc.word_count,
             total_chars: doc.markdown.chars().count(),
         })
     }
 
     pub fn links(&self, req: &LinksRequest) -> Result<LinksResponse> {
-        let (idx, _) = self.target_slot(&req.archive, &req.path)?;
-        let slot = &self.slots()[idx];
-        let resolved = slot.resolve_entry(&req.path)?;
-        let doc = self.document(idx, &resolved.dirent)?;
-        let archive = slot.archive();
+        let opened = self.open_article(&req.archive, &req.path)?;
+        let target = opened.target;
+        let doc = opened.doc;
+        let archive = target.slot.archive();
         let all = doc.internal_links(archive.uses_new_namespace_scheme());
         let limit = req.limit.clamp(1, 500);
         let end = req.offset.saturating_add(limit).min(all.len());
@@ -533,28 +492,28 @@ impl Library {
             .unwrap_or(&[])
             .iter()
             .map(|(text, path)| {
-                let target: Option<std::sync::Arc<Dirent>> = archive
+                let resolved_link: Option<std::sync::Arc<Dirent>> = archive
                     .entry_by_path_compat(path)
                     .ok()
                     .flatten()
                     .and_then(|d| archive.resolve(&d).ok())
                     .filter(|d| d.is_item());
-                let canonical = target
+                let canonical = resolved_link
                     .as_ref()
                     .map_or_else(|| path.clone(), |d| archive.user_path(d));
                 LinkInfo {
                     text: text.clone(),
-                    uri: slot.uri(&canonical),
-                    title: target.as_ref().map(|d| d.title().to_string()),
-                    exists: target.is_some(),
+                    uri: target.slot.uri(&canonical),
+                    title: resolved_link.as_ref().map(|d| d.title().to_string()),
+                    exists: resolved_link.is_some(),
                     path: canonical,
                 }
             })
             .collect();
         Ok(LinksResponse {
-            archive: slot.name().to_string(),
-            path: resolved.path,
-            title: doc.title.clone(),
+            archive: target.slot.name().to_string(),
+            path: target.resolved.path,
+            title: opened.title,
             links,
             total: all.len(),
             next_offset: (end < all.len()).then_some(end),

@@ -116,41 +116,41 @@ pub fn router(server: ZimServer, opts: &HttpOptions) -> Result<Router, BoxError>
     Ok(app)
 }
 
+/// Serve until Ctrl-C inside an existing Tokio runtime.
+pub async fn serve(server: ZimServer, opts: &HttpOptions) -> Result<(), BoxError> {
+    let app = router(server, opts)?;
+    let listener = tokio::net::TcpListener::bind(opts.bind).await?;
+    let addr = listener.local_addr()?;
+    tracing::info!(
+        "zimz MCP server listening on http://{addr}{} ({})",
+        opts.path,
+        if opts.token.is_some() {
+            "bearer token required"
+        } else {
+            "no token: loopback only"
+        }
+    );
+    tracing::info!(
+        "register with: claude mcp add --transport http zimz http://{addr}{}{}",
+        opts.path,
+        if opts.token.is_some() {
+            " --header \"Authorization: Bearer <token>\""
+        } else {
+            ""
+        }
+    );
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutting down");
+        })
+        .await?;
+    Ok(())
+}
+
 /// Serve until Ctrl-C.
 pub fn run(server: ZimServer, opts: &HttpOptions) -> Result<(), BoxError> {
-    let app = router(server, opts)?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(opts.bind).await?;
-        let addr = listener.local_addr()?;
-        tracing::info!(
-            "zimz MCP server listening on http://{addr}{} ({})",
-            opts.path,
-            if opts.token.is_some() {
-                "bearer token required"
-            } else {
-                "no token: loopback only"
-            }
-        );
-        tracing::info!(
-            "register with: claude mcp add --transport http zimz http://{addr}{}{}",
-            opts.path,
-            if opts.token.is_some() {
-                " --header \"Authorization: Bearer <token>\""
-            } else {
-                ""
-            }
-        );
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async {
-                let _ = tokio::signal::ctrl_c().await;
-                tracing::info!("shutting down");
-            })
-            .await?;
-        Ok(())
-    })
+    crate::build_runtime()?.block_on(serve(server, opts))
 }
 
 #[cfg(test)]

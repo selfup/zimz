@@ -280,3 +280,34 @@ fn reading_values_in_docid_order_barely_descends() {
     });
     assert!(checked, "no index with values was tested");
 }
+
+#[test]
+fn repeated_tail_misses_do_not_reread_value_chunk() {
+    let mut checked = false;
+    each_index(|name, db| {
+        let Some(slot) = db.value_slot("targetPath").unwrap() else {
+            return;
+        };
+        let last = db.last_docid();
+        let mut reader = db.value_reader(slot);
+        // Prime the reader on the final chunk, then ask for 20 docids past the end.
+        assert_eq!(reader.get(last + 1).unwrap(), None);
+        let ((), repeated) = work::measure(|| {
+            for offset in 2..=21 {
+                assert_eq!(reader.get(last + offset).unwrap(), None);
+            }
+        });
+        assert_eq!(
+            repeated.descents, 0,
+            "{name}: local seek stays at the same leaf"
+        );
+        // Each repeated miss does an in-leaf seek (1 block) + key check (1 block)
+        // without re-reading the tag (which would add another 2+ block reads per miss).
+        assert_eq!(
+            repeated.blocks, 40,
+            "{name}: expected 2 block reads per tail miss (seek + key, no tag), got {repeated:?}"
+        );
+        checked = true;
+    });
+    assert!(checked, "no index with targetPath slot was tested");
+}

@@ -4,8 +4,7 @@
 //! The HTTP transport exercised through the axum router without opening a socket:
 //! token gate, health endpoint, an MCP session (initialize → initialized → tools/call).
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+mod common;
 
 use axum::Router;
 use axum::body::Body;
@@ -14,42 +13,26 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use zimz_mcp::{HttpOptions, ServerOptions, ZimServer};
-use zimz_search::{Library, LibraryConfig};
 
 const TOKEN: &str = "s3cret-token";
 
-fn fixture(name: &str) -> PathBuf {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/zim-testing-suite/data")
-        .join(name);
-    assert!(p.is_file(), "fixture missing: {}", p.display());
-    p
-}
-
-fn app(token: Option<&str>, bind: &str) -> Result<Router, zimz_mcp::BoxError> {
-    let library = Library::scan(LibraryConfig {
-        files: vec![
-            fixture("withns/wikipedia_en_climate_change_mini_2024-06.zim"),
-            fixture("nons/small.zim"),
-        ],
-        ..LibraryConfig::default()
-    })
-    .unwrap();
+fn app(token: Option<&str>, bind: &str) -> Option<Result<Router, zimz_mcp::BoxError>> {
+    let library = common::library()?;
     let server = ZimServer::with_options(
-        Arc::new(library),
+        library,
         ServerOptions {
             allow_full_verify: false,
             ..ServerOptions::default()
         },
     );
-    zimz_mcp::http::router(
+    Some(zimz_mcp::http::router(
         server,
         &HttpOptions {
             bind: bind.parse().unwrap(),
             token: token.map(str::to_string),
             ..HttpOptions::default()
         },
-    )
+    ))
 }
 
 async fn body_json(res: axum::response::Response) -> Value {
@@ -74,7 +57,10 @@ fn mcp_post(body: &Value, token: Option<&str>, session: Option<&str>) -> Request
 
 #[tokio::test]
 async fn healthz_is_open_and_mcp_needs_the_token() {
-    let app = app(Some(TOKEN), "127.0.0.1:0").unwrap();
+    let Some(app) = app(Some(TOKEN), "127.0.0.1:0") else {
+        return;
+    };
+    let app = app.unwrap();
     let res = app
         .clone()
         .oneshot(
@@ -112,7 +98,10 @@ async fn healthz_is_open_and_mcp_needs_the_token() {
 
 #[tokio::test]
 async fn mcp_session_over_http() {
-    let app = app(Some(TOKEN), "127.0.0.1:0").unwrap();
+    let Some(app) = app(Some(TOKEN), "127.0.0.1:0") else {
+        return;
+    };
+    let app = app.unwrap();
     let init = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}});
     let res = app
@@ -179,8 +168,11 @@ async fn mcp_session_over_http() {
 
 #[tokio::test]
 async fn loopback_without_token_is_allowed_but_lan_is_not() {
-    assert!(app(None, "127.0.0.1:0").is_ok());
-    let err = app(None, "0.0.0.0:0").unwrap_err().to_string();
+    let Some(loopback) = app(None, "127.0.0.1:0") else {
+        return;
+    };
+    assert!(loopback.is_ok());
+    let err = app(None, "0.0.0.0:0").unwrap().unwrap_err().to_string();
     assert!(err.contains("--token"), "{err}");
-    assert!(app(Some(TOKEN), "0.0.0.0:0").is_ok());
+    assert!(app(Some(TOKEN), "0.0.0.0:0").unwrap().is_ok());
 }

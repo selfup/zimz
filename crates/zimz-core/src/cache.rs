@@ -4,12 +4,16 @@
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use lru::LruCache;
 
 use crate::cluster::ClusterData;
 use crate::dirent::Dirent;
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct PoolState {
     map: LruCache<(u64, u32), Arc<ClusterData>>,
@@ -17,6 +21,63 @@ struct PoolState {
     budget: usize,
     /// `(clusters, bytes)` held for each archive, for per-archive statistics.
     per: HashMap<u64, (usize, usize)>,
+}
+
+impl PoolState {
+    fn record_remove(&mut self, owner: u64, size: usize) {
+        self.bytes = self.bytes.saturating_sub(size);
+        if let Some(entry) = self.per.get_mut(&owner) {
+            entry.0 = entry.0.saturating_sub(1);
+            entry.1 = entry.1.saturating_sub(size);
+        }
+    }
+
+    fn insert(
+        &mut self,
+        owner: u64,
+        index: u32,
+        data: Arc<ClusterData>,
+    ) -> (Option<Arc<ClusterData>>, Vec<Arc<ClusterData>>) {
+        let fp = data.memory_footprint();
+        let replaced = self.map.push((owner, index), data).map(|(_, old)| {
+            // the same cluster decoded twice: replace, don't double count
+            self.record_remove(owner, old.memory_footprint());
+            old
+        });
+        self.bytes += fp;
+        let mine = self.per.entry(owner).or_default();
+        mine.0 += 1;
+        mine.1 += fp;
+        // the budget is global: evict the least recently used cluster of any archive, but
+        // always keep the one just inserted
+        let mut evicted = Vec::new();
+        while self.bytes > self.budget && self.map.len() > 1 {
+            let Some(((evicted_owner, _), data)) = self.map.pop_lru() else {
+                break;
+            };
+            self.record_remove(evicted_owner, data.memory_footprint());
+            evicted.push(data);
+        }
+        (replaced, evicted)
+    }
+
+    fn remove_owner(&mut self, owner: u64) -> Vec<Arc<ClusterData>> {
+        let keys: Vec<(u64, u32)> = self
+            .map
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|(k_owner, _)| *k_owner == owner)
+            .collect();
+        let mut removed = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Some(data) = self.map.pop(&key) {
+                self.bytes = self.bytes.saturating_sub(data.memory_footprint());
+                removed.push(data);
+            }
+        }
+        self.per.remove(&owner);
+        removed
+    }
 }
 
 struct PoolInner {
@@ -79,11 +140,8 @@ impl ClusterPool {
         self.len() == 0
     }
 
-    fn state(&self) -> std::sync::MutexGuard<'_, PoolState> {
-        self.inner
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> MutexGuard<'_, PoolState> {
+        lock_unpoisoned(&self.inner.state)
     }
 }
 
@@ -137,33 +195,9 @@ impl ClusterCache {
     }
 
     pub fn insert(&self, index: u32, data: Arc<ClusterData>) {
-        let fp = data.memory_footprint();
-        let mut s = self.pool.state();
-        if let Some((_, old)) = s.map.push((self.id, index), data) {
-            // the same cluster decoded twice: replace, don't double count
-            let old = old.memory_footprint();
-            s.bytes = s.bytes.saturating_sub(old);
-            let mine = s.per.entry(self.id).or_default();
-            mine.0 -= 1;
-            mine.1 = mine.1.saturating_sub(old);
-        }
-        s.bytes += fp;
-        let mine = s.per.entry(self.id).or_default();
-        mine.0 += 1;
-        mine.1 += fp;
-        // the budget is global: evict the least recently used cluster of any archive, but
-        // always keep the one just inserted
-        while s.bytes > s.budget && s.map.len() > 1 {
-            let Some(((owner, _), evicted)) = s.map.pop_lru() else {
-                break;
-            };
-            let size = evicted.memory_footprint();
-            s.bytes = s.bytes.saturating_sub(size);
-            if let Some(theirs) = s.per.get_mut(&owner) {
-                theirs.0 = theirs.0.saturating_sub(1);
-                theirs.1 = theirs.1.saturating_sub(size);
-            }
-        }
+        // Drop replaced/evicted clusters after releasing the global pool mutex.
+        let dropped = self.pool.state().insert(self.id, index, data);
+        drop(dropped);
     }
 
     /// `(clusters, bytes)` held for this archive.
@@ -180,19 +214,9 @@ impl ClusterCache {
 impl Drop for ClusterCache {
     /// An archive that goes away takes its clusters with it.
     fn drop(&mut self) {
-        let mut s = self.pool.state();
-        let mine: Vec<(u64, u32)> = s
-            .map
-            .iter()
-            .map(|(k, _)| *k)
-            .filter(|(owner, _)| *owner == self.id)
-            .collect();
-        for key in mine {
-            if let Some(data) = s.map.pop(&key) {
-                s.bytes = s.bytes.saturating_sub(data.memory_footprint());
-            }
-        }
-        s.per.remove(&self.id);
+        // Drop removed clusters after releasing the global pool mutex.
+        let removed = self.pool.state().remove_owner(self.id);
+        drop(removed);
     }
 }
 
@@ -205,7 +229,7 @@ pub(crate) struct Flight {
 impl Flight {
     /// Block until the leader is done (successfully or not).
     pub fn wait(&self) {
-        let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut done = lock_unpoisoned(&self.done);
         while !*done {
             done = self
                 .finished
@@ -246,7 +270,7 @@ impl Flights {
     }
 
     pub fn enter(&self, index: u32) -> Entry<'_> {
-        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut active = lock_unpoisoned(&self.active);
         if let Some(flight) = active.get(&index) {
             return Entry::Follow(flight.clone());
         }
@@ -266,16 +290,8 @@ impl Flights {
 impl Drop for LeadGuard<'_> {
     fn drop(&mut self) {
         // leave the map first, so a woken thread that misses the cache leads a retry
-        self.flights
-            .active
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.index);
-        *self
-            .flight
-            .done
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = true;
+        lock_unpoisoned(&self.flights.active).remove(&self.index);
+        *lock_unpoisoned(&self.flight.done) = true;
         self.flight.finished.notify_all();
     }
 }
@@ -300,9 +316,7 @@ impl StreamedClusters {
     /// Whether `index` was marked and not yet taken. Taking it forgets it: the caller is
     /// about to cache the whole cluster.
     pub fn take(&self, index: u32) -> bool {
-        let Ok(mut recent) = self.recent.lock() else {
-            return false;
-        };
+        let mut recent = lock_unpoisoned(&self.recent);
         match recent.iter().position(|&i| i == index) {
             Some(pos) => {
                 recent.remove(pos);
@@ -313,9 +327,7 @@ impl StreamedClusters {
     }
 
     pub fn mark(&self, index: u32) {
-        let Ok(mut recent) = self.recent.lock() else {
-            return;
-        };
+        let mut recent = lock_unpoisoned(&self.recent);
         if recent.contains(&index) {
             return;
         }
@@ -345,11 +357,7 @@ impl DirentCache {
 
     /// Look an entry up, counting the lookup as a hit or a miss.
     pub fn get(&self, index: u32) -> Option<Arc<Dirent>> {
-        let found = self
-            .inner
-            .lock()
-            .ok()
-            .and_then(|mut m| m.get(&index).cloned());
+        let found = lock_unpoisoned(&self.inner).get(&index).cloned();
         let counter = if found.is_some() {
             &self.hits
         } else {
@@ -364,14 +372,13 @@ impl DirentCache {
         (
             self.hits.load(Ordering::Relaxed),
             self.misses.load(Ordering::Relaxed),
-            self.inner.lock().map_or(0, |m| m.len()),
+            lock_unpoisoned(&self.inner).len(),
         )
     }
 
     pub fn insert(&self, index: u32, d: Arc<Dirent>) {
-        if let Ok(mut m) = self.inner.lock() {
-            m.put(index, d);
-        }
+        let evicted = lock_unpoisoned(&self.inner).push(index, d);
+        drop(evicted);
     }
 }
 

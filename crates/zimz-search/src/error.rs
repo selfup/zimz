@@ -19,8 +19,8 @@ pub enum Error {
     #[error("entry {path:?} not found in archive {archive}")]
     NoSuchEntry { archive: String, path: String },
     #[error(
-        "invalid or stale cursor; repeat query, archives, mode, or_fallback and min_score \
-         exactly as in the call that returned it, or omit cursor to start over"
+        "invalid or stale cursor; repeat query, archives, language, category, mode, or_fallback \
+         and min_score exactly as in the call that returned it, or omit cursor to start over"
     )]
     BadCursor,
     #[error("{0}")]

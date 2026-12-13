@@ -3,6 +3,8 @@
 
 //! Xapian's integer and string encodings (`common/pack.h`).
 
+use std::borrow::Cow;
+
 use crate::{Error, Result};
 
 /// A cursor over a byte slice for the `unpack_*` functions.
@@ -120,12 +122,13 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Sort-preserving encoding of an unsigned integer (`pack_uint_preserving_sort`).
-pub fn push_uint_preserving_sort(out: &mut Vec<u8>, value: u64) {
+/// Sort-preserving encoding of an unsigned integer into `out` (at most 9 bytes),
+/// returning the number of bytes written.
+pub(crate) fn encode_uint_preserving_sort(value: u64, out: &mut [u8]) -> usize {
     if value < 0x8000 {
-        out.push((value >> 8) as u8);
-        out.push(value as u8);
-        return;
+        out[0] = (value >> 8) as u8;
+        out[1] = value as u8;
+        return 2;
     }
     let mut len = 3usize;
     let mut x = value >> 22;
@@ -134,14 +137,20 @@ pub fn push_uint_preserving_sort(out: &mut Vec<u8>, value: u64) {
         x >>= 7;
     }
     let mask = (0xffu32 << (10 - len)) as u8;
-    let start = out.len();
-    out.resize(start + len, 0);
     let mut v = value;
     for i in 1..len {
-        out[start + len - i] = v as u8;
+        out[len - i] = v as u8;
         v >>= 8;
     }
-    out[start] = (v as u8) | mask;
+    out[0] = (v as u8) | mask;
+    len
+}
+
+/// Sort-preserving encoding of an unsigned integer (`pack_uint_preserving_sort`).
+pub fn push_uint_preserving_sort(out: &mut Vec<u8>, value: u64) {
+    let mut buf = [0u8; 9];
+    let len = encode_uint_preserving_sort(value, &mut buf);
+    out.extend_from_slice(&buf[..len]);
 }
 
 /// LEB128 encoding (`pack_uint`).
@@ -167,23 +176,46 @@ pub fn push_string_preserving_sort(out: &mut Vec<u8>, value: &[u8], last: bool) 
     }
 }
 
+/// Like [`read_string_preserving_sort`], borrowing from `r.data` when no `\0\xff` escape
+/// is present.
+pub(crate) fn read_string_preserving_sort_cow<'a>(r: &mut Reader<'a>) -> (Cow<'a, [u8]>, bool) {
+    let start = r.pos;
+    let rest = &r.data[start..];
+    match rest.iter().position(|&b| b == 0) {
+        None => {
+            r.pos = r.data.len();
+            (Cow::Borrowed(rest), false)
+        }
+        Some(rel) if rest.get(rel + 1) != Some(&0xff) => {
+            r.pos = start + rel + 1;
+            (Cow::Borrowed(&rest[..rel]), true)
+        }
+        Some(rel) => {
+            let mut out = Vec::with_capacity(rest.len());
+            out.extend_from_slice(&rest[..rel]);
+            r.pos = start + rel;
+            while let Some(&b) = r.data.get(r.pos) {
+                r.pos += 1;
+                if b == 0 {
+                    if r.data.get(r.pos) == Some(&0xff) {
+                        r.pos += 1;
+                        out.push(0);
+                        continue;
+                    }
+                    return (Cow::Owned(out), true);
+                }
+                out.push(b);
+            }
+            (Cow::Owned(out), false)
+        }
+    }
+}
+
 /// Inverse of [`push_string_preserving_sort`]: reads up to the terminator (consumed) or
 /// the end of the data. Returns the string and whether a terminator was found.
 pub fn read_string_preserving_sort(r: &mut Reader<'_>) -> (Vec<u8>, bool) {
-    let mut out = Vec::new();
-    while let Some(&b) = r.data.get(r.pos) {
-        r.pos += 1;
-        if b == 0 {
-            if r.data.get(r.pos) == Some(&0xff) {
-                r.pos += 1;
-                out.push(0);
-                continue;
-            }
-            return (out, true);
-        }
-        out.push(b);
-    }
-    (out, false)
+    let (s, terminated) = read_string_preserving_sort_cow(r);
+    (s.into_owned(), terminated)
 }
 
 #[cfg(test)]

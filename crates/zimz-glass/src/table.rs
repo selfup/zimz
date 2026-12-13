@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::io::Read;
 
-use crate::version::RootInfo;
+use crate::version::{MAX_TREE_LEVELS, RootInfo};
 use crate::{Error, Result};
 
 const DIR_START: usize = 11;
@@ -22,14 +22,6 @@ const I_LAST_BIT: u8 = 0x40;
 const I_FIRST_BIT: u8 = 0x20;
 const ITEM_SIZE_MASK: u16 = 0x1fff;
 pub const MAX_KEY_LEN: usize = 255;
-
-/// Root-to-leaf descents ([`Cursor::find_entry`] calls) made by the current thread so far.
-/// A diagnostic for tests and profiling: each descent touches one block per tree level,
-/// which is what dominates a query that looks up many keys.
-#[doc(hidden)]
-pub fn descents() -> u64 {
-    crate::work::now().descents
-}
 
 fn read2(b: &[u8], at: usize) -> Result<usize> {
     match b.get(at..at + 2) {
@@ -140,56 +132,51 @@ fn compare(key_a: &[u8], comp_a: u16, key_b: &[u8], comp_b: u16) -> std::cmp::Or
 #[derive(Debug, Clone, Copy)]
 struct Level {
     block: u32,
-    c: usize,
+    c: u16,
 }
 
 /// A cursor over one table. Search keys are compared as component 1 (`form_key`).
 #[derive(Debug, Clone)]
 pub struct Cursor<'a> {
     data: &'a [u8],
-    block_size: usize,
+    block_size: u32,
     root: u32,
-    level: usize,
-    empty: bool,
     /// `levels[0]` is the leaf, `levels[level]` the root.
-    levels: Vec<Level>,
+    levels: [Level; MAX_TREE_LEVELS],
+    level: u8,
+    empty: bool,
     positioned: bool,
-    after_end: bool,
 }
 
 impl<'a> Cursor<'a> {
     pub fn new(data: &'a [u8], info: &RootInfo) -> Self {
-        let level = usize::from(info.level);
         Self {
             data,
-            block_size: info.block_size as usize,
+            block_size: info.block_size,
             root: info.root,
-            level,
+            levels: [Level {
+                block: 0,
+                c: DIR_START as u16,
+            }; MAX_TREE_LEVELS],
+            level: info.level,
             empty: info.root_is_fake,
-            levels: vec![
-                Level {
-                    block: 0,
-                    c: DIR_START
-                };
-                level + 1
-            ],
             positioned: false,
-            after_end: info.root_is_fake,
         }
     }
 
     pub fn after_end(&self) -> bool {
-        self.after_end || !self.positioned
+        !self.positioned
     }
 
     fn block(&self, n: u32, expected_level: usize) -> Result<&'a [u8]> {
         crate::work::block();
+        let block_size = self.block_size as usize;
         let start = (n as usize)
-            .checked_mul(self.block_size)
+            .checked_mul(block_size)
             .ok_or_else(|| Error::corrupt("block number overflow"))?;
         let b = self
             .data
-            .get(start..start + self.block_size)
+            .get(start..start + block_size)
             .ok_or_else(|| Error::corrupt(format!("block {n} is outside the database")))?;
         if usize::from(b[4]) != expected_level {
             return Err(Error::corrupt(format!(
@@ -198,9 +185,7 @@ impl<'a> Cursor<'a> {
             )));
         }
         let dir_end = read2(b, 9)?;
-        if dir_end < DIR_START
-            || dir_end > self.block_size
-            || !(dir_end - DIR_START).is_multiple_of(D2)
+        if dir_end < DIR_START || dir_end > block_size || !(dir_end - DIR_START).is_multiple_of(D2)
         {
             return Err(Error::corrupt(format!("block {n} has a bad directory")));
         }
@@ -222,7 +207,6 @@ impl<'a> Cursor<'a> {
     pub fn find_entry(&mut self, key: &[u8]) -> Result<bool> {
         if self.empty {
             self.positioned = false;
-            self.after_end = true;
             return Ok(false);
         }
         crate::work::descent();
@@ -231,22 +215,22 @@ impl<'a> Cursor<'a> {
         } else {
             (key, false)
         };
-        self.after_end = false;
         self.positioned = true;
-        self.levels[self.level].block = self.root;
-        for j in (1..=self.level).rev() {
+        let top = usize::from(self.level);
+        self.levels[top].block = self.root;
+        for j in (1..=top).rev() {
             let p = self.block(self.levels[j].block, j)?;
             let c = Self::find_in_branch(p, key)?;
-            self.levels[j].c = c;
+            self.levels[j].c = c as u16;
             self.levels[j - 1].block = branch_item(p, c)?.child;
         }
         let p = self.block(self.levels[0].block, 0)?;
         let (c, exact) = Self::find_in_leaf(p, key)?;
-        self.levels[0].c = c;
+        self.levels[0].c = c as u16;
         if c < DIR_START {
             // before the first item of this leaf: step back to the previous leaf's last
             // item, or stay on the very first item of the table
-            self.levels[0].c = DIR_START;
+            self.levels[0].c = DIR_START as u16;
             let _ = self.prev_default(0)?;
         }
         Ok(exact && !truncated)
@@ -258,7 +242,7 @@ impl<'a> Cursor<'a> {
     /// otherwise this is a full descent. The result is always the same as `find_entry`'s.
     pub fn seek(&mut self, key: &[u8]) -> Result<bool> {
         crate::work::seek();
-        if self.positioned && !self.after_end && !self.empty && key.len() <= MAX_KEY_LEN {
+        if self.positioned && !self.empty && key.len() <= MAX_KEY_LEN {
             let p = self.leaf()?;
             let dir_end = Self::dir_end(p);
             let last = (dir_end > DIR_START)
@@ -267,10 +251,10 @@ impl<'a> Cursor<'a> {
             if last
                 .is_some_and(|l| compare(key, 1, l.key, l.component) != std::cmp::Ordering::Greater)
             {
-                let (c, exact) = Self::find_in_leaf_near(p, key, self.levels[0].c)?;
+                let (c, exact) = Self::find_in_leaf_near(p, key, usize::from(self.levels[0].c))?;
                 if c >= DIR_START {
                     crate::work::seek_in_leaf();
-                    self.levels[0].c = c;
+                    self.levels[0].c = c as u16;
                     return Ok(exact);
                 }
             }
@@ -278,21 +262,32 @@ impl<'a> Cursor<'a> {
         self.find_entry(key)
     }
 
-    fn find_in_branch(p: &[u8], key: &[u8]) -> Result<usize> {
-        let mut i = DIR_START;
-        let mut j = Self::dir_end(p);
+    fn bisect_dir(
+        mut i: usize,
+        mut j: usize,
+        mut cmp_at: impl FnMut(usize) -> Result<std::cmp::Ordering>,
+    ) -> Result<(usize, bool)> {
+        let mut exact = false;
         while j - i > D2 {
             let k = i + ((j - i) / (D2 * 2)) * D2;
-            let item = branch_item(p, k)?;
-            match compare(key, 1, item.key, item.component) {
+            match cmp_at(k)? {
                 std::cmp::Ordering::Less => j = k,
                 std::cmp::Ordering::Greater => i = k,
                 std::cmp::Ordering::Equal => {
                     i = k;
+                    exact = true;
                     break;
                 }
             }
         }
+        Ok((i, exact))
+    }
+
+    fn find_in_branch(p: &[u8], key: &[u8]) -> Result<usize> {
+        let (i, _) = Self::bisect_dir(DIR_START, Self::dir_end(p), |k| {
+            let item = branch_item(p, k)?;
+            Ok(compare(key, 1, item.key, item.component))
+        })?;
         Ok(i)
     }
 
@@ -369,22 +364,11 @@ impl<'a> Cursor<'a> {
 
     /// Bisect between `i` (at or below `key`, or the sentinel before the first item) and
     /// `j` (above it, or the end of the directory).
-    fn bisect_leaf(p: &[u8], key: &[u8], mut i: usize, mut j: usize) -> Result<(usize, bool)> {
-        let mut exact = false;
-        while j - i > D2 {
-            let k = i + ((j - i) / (D2 * 2)) * D2;
+    fn bisect_leaf(p: &[u8], key: &[u8], i: usize, j: usize) -> Result<(usize, bool)> {
+        Self::bisect_dir(i, j, |k| {
             let item = leaf_item(p, k)?;
-            match compare(key, 1, item.key, item.component) {
-                std::cmp::Ordering::Less => j = k,
-                std::cmp::Ordering::Greater => i = k,
-                std::cmp::Ordering::Equal => {
-                    i = k;
-                    exact = true;
-                    break;
-                }
-            }
-        }
-        Ok((i, exact))
+            Ok(compare(key, 1, item.key, item.component))
+        })
     }
 
     /// Advance one item at level `j` (`GlassTable::next_default`).
@@ -393,15 +377,15 @@ impl<'a> Cursor<'a> {
             crate::work::step();
         }
         let mut p = self.block(self.levels[j].block, j)?;
-        let mut c = self.levels[j].c + D2;
+        let mut c = usize::from(self.levels[j].c) + D2;
         if c >= Self::dir_end(p) {
-            if j == self.level || !self.next_default(j + 1)? {
+            if j == usize::from(self.level) || !self.next_default(j + 1)? {
                 return Ok(false);
             }
             p = self.block(self.levels[j].block, j)?;
             c = DIR_START;
         }
-        self.levels[j].c = c;
+        self.levels[j].c = c as u16;
         if j > 0 {
             self.levels[j - 1].block = branch_item(p, c)?.child;
         }
@@ -411,16 +395,16 @@ impl<'a> Cursor<'a> {
     /// Step back one item at level `j` (`GlassTable::prev_default`).
     fn prev_default(&mut self, j: usize) -> Result<bool> {
         let mut p = self.block(self.levels[j].block, j)?;
-        let mut c = self.levels[j].c;
+        let mut c = usize::from(self.levels[j].c);
         if c == DIR_START {
-            if j == self.level || !self.prev_default(j + 1)? {
+            if j == usize::from(self.level) || !self.prev_default(j + 1)? {
                 return Ok(false);
             }
             p = self.block(self.levels[j].block, j)?;
             c = Self::dir_end(p);
         }
         c -= D2;
-        self.levels[j].c = c;
+        self.levels[j].c = c as u16;
         if j > 0 {
             self.levels[j - 1].block = branch_item(p, c)?.child;
         }
@@ -434,11 +418,10 @@ impl<'a> Cursor<'a> {
         }
         loop {
             if !self.next_default(0)? {
-                self.after_end = true;
                 self.positioned = false;
                 return Ok(false);
             }
-            if leaf_item(self.leaf()?, self.levels[0].c)?.first() {
+            if leaf_item(self.leaf()?, usize::from(self.levels[0].c))?.first() {
                 return Ok(true);
             }
         }
@@ -448,7 +431,7 @@ impl<'a> Cursor<'a> {
         if self.after_end() {
             return Err(Error::corrupt("cursor is not positioned"));
         }
-        leaf_item(self.leaf()?, self.levels[0].c)
+        leaf_item(self.leaf()?, usize::from(self.levels[0].c))
     }
 
     /// Key of the current entry.
@@ -464,16 +447,25 @@ impl<'a> Cursor<'a> {
     /// allocation; everything else is assembled into an owned buffer.
     pub fn tag(&mut self) -> Result<Cow<'a, [u8]>> {
         // back up to the first component (a non-exact find may land on a later one)
-        while !self.current_item()?.first() {
+        let mut item = self.current_item()?;
+        while !item.first() {
             if !self.prev_default(0)? {
                 return Err(Error::corrupt("tag has no first component"));
             }
+            item = self.current_item()?;
         }
-        let mut item = self.current_item()?;
-        if item.last() && !item.compressed() {
-            return Ok(Cow::Borrowed(item.chunk));
+        if item.last() {
+            if !item.compressed() {
+                return Ok(Cow::Borrowed(item.chunk));
+            }
+            // raw deflate (Xapian uses windowBits = -15)
+            let mut out = Vec::new();
+            flate2::read::DeflateDecoder::new(item.chunk)
+                .read_to_end(&mut out)
+                .map_err(|e| Error::Inflate(e.to_string()))?;
+            return Ok(Cow::Owned(out));
         }
-        let saved = self.levels.clone();
+        let saved = self.levels;
         let compressed = item.compressed();
         let mut raw = Vec::new();
         loop {

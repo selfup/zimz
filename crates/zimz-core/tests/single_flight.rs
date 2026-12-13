@@ -124,8 +124,7 @@ fn concurrent_blob_reads_decode_once() {
     let a = archive.clone();
     let got = together(12, move || a.blob(cluster, blob).unwrap().to_vec());
 
-    // one decode: `blob` peeks at the info byte, then `read_cluster` reads it again
-    assert_eq!(gate.reads.load(Ordering::SeqCst), 2);
+    assert_eq!(gate.reads.load(Ordering::SeqCst), 1);
     assert_eq!(archive.stats().cluster_decodes - decoded, 1);
     assert!(got.iter().all(|b| b == &got[0] && !b.is_empty()));
 }
@@ -158,4 +157,68 @@ fn waiters_retry_when_the_leader_fails() {
         "one failure, one retry"
     );
     assert_eq!(archive.stats().cluster_decodes - decoded, 1);
+    assert_eq!(
+        archive.stats().cluster_coalesced,
+        4,
+        "only waiters that saw the cached retry are counted as coalesced"
+    );
+}
+
+#[test]
+fn blob_waiters_retry_under_single_flight_when_leader_fails() {
+    let (archive, gate, cluster, blob, decoded) = archive();
+    gate.fail_next.store(true, Ordering::SeqCst);
+    let a = archive.clone();
+    let results = together(6, move || a.blob(cluster, blob).is_ok());
+
+    assert_eq!(results.iter().filter(|ok| !**ok).count(), 1, "{results:?}");
+    assert_eq!(archive.stats().cluster_decodes - decoded, 1);
+    assert_eq!(
+        archive.stats().cluster_coalesced,
+        4,
+        "only the waiters that coalesced onto the cached retry are counted"
+    );
+}
+
+#[cfg(feature = "zstd-c")]
+#[test]
+fn concurrent_compressed_blob_reads_promote_once() {
+    use common::builder::Codec;
+
+    let mut builder = ZimBuilder::new_scheme();
+    builder.codec = Codec::Zstd;
+    builder.cluster_limit = 1 << 20;
+    for i in 0..4 {
+        builder = builder.html(&format!("P{i}"), &format!("P{i}"), &"x".repeat(500));
+    }
+    let bytes = builder.build();
+    let gate = Arc::new(Gate::default());
+    gate.watch.store(u64::MAX, Ordering::SeqCst);
+    let source = GatedSource {
+        inner: MemorySource::new(bytes),
+        gate: gate.clone(),
+    };
+    let archive =
+        Arc::new(Archive::from_source_with(Box::new(source), OpenConfig::default()).expect("open"));
+    let entry = archive.entry_by_path(b'C', "P0").unwrap().unwrap();
+    let (cluster, blob) = entry.location().expect("an item");
+    assert_eq!(blob, 0, "P0 is in the first half so the first read streams");
+    gate.watch
+        .store(archive.cluster_offset(cluster).unwrap(), Ordering::SeqCst);
+    let decoded = archive.stats().cluster_decodes;
+    let streams = archive.stats().blob_streams;
+
+    let a = archive.clone();
+    let got = together(6, move || a.blob(cluster, blob).unwrap().to_vec());
+
+    assert!(got.iter().all(|b| b == &got[0] && !b.is_empty()));
+    assert_eq!(
+        gate.reads.load(Ordering::SeqCst),
+        2,
+        "one streamed read, then one single-flight full decode"
+    );
+    let s = archive.stats();
+    assert_eq!(s.blob_streams - streams, 1, "{s:?}");
+    assert_eq!(s.cluster_decodes - decoded, 1, "{s:?}");
+    assert_eq!(s.cluster_coalesced, 4, "{s:?}");
 }

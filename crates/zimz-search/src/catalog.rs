@@ -104,7 +104,7 @@ fn meta(archive: &Archive, key: &str) -> Option<String> {
 fn html_count(counter: &[(String, u64)]) -> Option<u64> {
     let n: u64 = counter
         .iter()
-        .filter(|(m, _)| m.starts_with("text/html"))
+        .filter(|(m, _)| crate::library::mime_essence(m).starts_with("text/html"))
         .map(|(_, n)| *n)
         .sum();
     (n > 0).then_some(n)
@@ -114,7 +114,8 @@ fn media_count(counter: &[(String, u64)]) -> u64 {
     counter
         .iter()
         .filter(|(m, _)| {
-            m.starts_with("image/") || m.starts_with("video/") || m.starts_with("audio/")
+            let e = crate::library::mime_essence(m);
+            e.starts_with("image/") || e.starts_with("video/") || e.starts_with("audio/")
         })
         .map(|(_, n)| *n)
         .sum()

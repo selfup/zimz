@@ -4,57 +4,31 @@
 //! End-to-end MCP tests: a real rmcp client talks to the server over an in-memory
 //! duplex pipe, so the wire format, schemas and tool results are all exercised.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+mod common;
+
+use std::path::Path;
 
 use rmcp::ServiceExt;
-use rmcp::model::{
-    CallToolRequestParams, CallToolResult, ReadResourceRequestParams, ResourceContents,
-};
+use rmcp::model::{CallToolRequestParams, CallToolResult, ReadResourceRequestParams};
 use rmcp::service::{RoleClient, RunningService};
 use serde_json::{Value, json};
 use zimz_mcp::ZimServer;
-use zimz_search::{Library, LibraryConfig};
 
 const CLIMATE: &str = "wikipedia_en_climate_change";
 
-fn fixture(name: &str) -> PathBuf {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/zim-testing-suite/data")
-        .join(name);
-    assert!(
-        p.is_file(),
-        "fixture missing: {} (run scripts/fetch-fixtures.sh)",
-        p.display()
-    );
-    p
-}
-
-fn library() -> Arc<Library> {
-    Arc::new(
-        Library::scan(LibraryConfig {
-            files: vec![
-                fixture("withns/wikipedia_en_climate_change_mini_2024-06.zim"),
-                fixture("nons/small.zim"),
-            ],
-            ..LibraryConfig::default()
-        })
-        .unwrap(),
-    )
-}
-
-async fn connect() -> RunningService<RoleClient, ()> {
+async fn connect() -> Option<RunningService<RoleClient, ()>> {
+    let library = common::library()?;
     let (client_io, server_io) = tokio::io::duplex(1 << 20);
     let (sr, sw) = tokio::io::split(server_io);
     let (cr, cw) = tokio::io::split(client_io);
     // `serve` completes the initialize handshake, so the server must run in its own
     // task before the client starts talking.
-    let server = ZimServer::new(library());
+    let server = ZimServer::new(library);
     tokio::spawn(async move {
         let running = server.serve((sr, sw)).await.expect("server start");
         let _ = running.waiting().await;
     });
-    ().serve((cr, cw)).await.expect("client start")
+    Some(().serve((cr, cw)).await.expect("client start"))
 }
 
 async fn call(client: &RunningService<RoleClient, ()>, name: &str, args: Value) -> CallToolResult {
@@ -75,7 +49,9 @@ fn text_of(r: &CallToolResult) -> String {
 
 #[tokio::test]
 async fn initialize_advertises_tools_resources_and_instructions() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let info = client.peer_info().expect("server info");
     assert_eq!(info.server_info.as_ref().unwrap().name, "zimz");
     assert!(info.capabilities.tools.is_some());
@@ -91,7 +67,9 @@ async fn initialize_advertises_tools_resources_and_instructions() {
 
 #[tokio::test]
 async fn tool_list_is_complete_annotated_and_matches_snapshot() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let tools = client.list_all_tools().await.unwrap();
     let mut names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     names.sort_unstable();
@@ -152,7 +130,9 @@ async fn tool_list_is_complete_annotated_and_matches_snapshot() {
 
 #[tokio::test]
 async fn list_archives_and_search_return_text_and_structured_content() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(&client, "list_archives", json!({})).await;
     assert_eq!(r.is_error, Some(false));
     let s = r.structured_content.as_ref().unwrap();
@@ -185,7 +165,9 @@ async fn list_archives_and_search_return_text_and_structured_content() {
 
 #[tokio::test]
 async fn read_article_outline_links_suggest_and_health() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "read_article",
@@ -259,7 +241,9 @@ async fn read_article_outline_links_suggest_and_health() {
 
 #[tokio::test]
 async fn context_packs_cited_excerpts() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "context",
@@ -284,20 +268,16 @@ async fn context_packs_cited_excerpts() {
     let article = read.structured_content.unwrap();
     assert_eq!(article["uri"], uri);
     assert_eq!(article["section"], cited["section"]);
-    let resource = client
-        .read_resource(ReadResourceRequestParams::new(uri.to_owned()))
-        .await
-        .unwrap();
-    let ResourceContents::TextResourceContents { text, .. } = &resource.contents[0] else {
-        panic!("expected text")
-    };
+    let (text, _) = common::read_text_resource(&client, uri).await;
     assert!(text.starts_with(article["content"].as_str().unwrap()));
     client.cancel().await.unwrap();
 }
 
 #[tokio::test]
 async fn errors_are_tool_errors_not_protocol_errors() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "read_article",
@@ -328,7 +308,9 @@ async fn errors_are_tool_errors_not_protocol_errors() {
 
 #[tokio::test]
 async fn resources_list_and_read() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let list = client.list_resources(None).await.unwrap();
     let uris: Vec<&str> = list.resources.iter().map(|r| r.uri.as_str()).collect();
     assert!(
@@ -343,45 +325,22 @@ async fn resources_list_and_read() {
             .any(|t| t.uri_template == "zim://{archive}/{path}{?format,offset,max_chars}")
     );
 
-    let r = client
-        .read_resource(ReadResourceRequestParams::new(format!(
-            "zim://{CLIMATE}/A/Carbon_dioxide"
-        )))
-        .await
-        .unwrap();
-    let ResourceContents::TextResourceContents {
-        text, mime_type, ..
-    } = &r.contents[0]
-    else {
-        panic!("expected text");
-    };
+    let (text, mime_type) =
+        common::read_text_resource(&client, format!("zim://{CLIMATE}/A/Carbon_dioxide")).await;
     assert_eq!(mime_type.as_deref(), Some("text/markdown"));
     assert!(text.contains("Carbon dioxide"));
     assert!(text.len() > 2000);
 
-    let r = client
-        .read_resource(ReadResourceRequestParams::new(format!(
-            "zim://{CLIMATE}/Carbon_dioxide?format=html"
-        )))
-        .await
-        .unwrap();
-    let ResourceContents::TextResourceContents {
-        text, mime_type, ..
-    } = &r.contents[0]
-    else {
-        panic!("expected text");
-    };
+    let (text, mime_type) = common::read_text_resource(
+        &client,
+        format!("zim://{CLIMATE}/Carbon_dioxide?format=html"),
+    )
+    .await;
     assert_eq!(mime_type.as_deref(), Some("text/html"));
     assert!(text.contains('<'));
 
-    let r = client
-        .read_resource(ReadResourceRequestParams::new(format!("zim://{CLIMATE}")))
-        .await
-        .unwrap();
-    let ResourceContents::TextResourceContents { text, .. } = &r.contents[0] else {
-        panic!("expected text");
-    };
-    let v: Value = serde_json::from_str(text).unwrap();
+    let (text, _) = common::read_text_resource(&client, format!("zim://{CLIMATE}")).await;
+    let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["name"], CLIMATE);
 
     assert!(
@@ -401,7 +360,9 @@ async fn resources_list_and_read() {
 
 #[tokio::test]
 async fn every_input_property_is_described_and_limits_are_bounded() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let tools = client.list_all_tools().await.unwrap();
     for t in &tools {
         assert!(t.title.is_some(), "{} has no top-level title", t.name);
@@ -443,7 +404,9 @@ async fn every_input_property_is_described_and_limits_are_bounded() {
 
 #[tokio::test]
 async fn section_accepts_an_outline_index_and_citations_work_without_archive() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "read_article",
@@ -500,7 +463,9 @@ async fn section_accepts_an_outline_index_and_citations_work_without_archive() {
 
 #[tokio::test]
 async fn errors_carry_candidates_and_next_steps() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     // A fragment of a real name lists the archives that contain it.
     let r = call(
         &client,
@@ -555,7 +520,9 @@ async fn errors_carry_candidates_and_next_steps() {
 
 #[tokio::test]
 async fn list_archives_is_brief_by_default_and_filters_by_language_and_category() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(&client, "list_archives", json!({"filter": "climate"})).await;
     let brief = &r.structured_content.as_ref().unwrap()["archives"][0];
     assert_eq!(brief["name"], CLIMATE);
@@ -609,7 +576,9 @@ async fn list_archives_is_brief_by_default_and_filters_by_language_and_category(
 
 #[tokio::test]
 async fn retrieval_tools_filter_by_language_and_category() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "search",
@@ -657,7 +626,9 @@ async fn retrieval_tools_filter_by_language_and_category() {
 
 #[tokio::test]
 async fn structured_results_are_slim_and_context_reports_more() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "context",
@@ -727,7 +698,9 @@ async fn structured_results_are_slim_and_context_reports_more() {
 
 #[tokio::test]
 async fn zero_results_explain_what_to_try() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(&client, "search", json!({"query": "zzqqxxnotaword"})).await;
     assert_eq!(r.is_error, Some(false));
     assert!(text_of(&r).contains("No hits."), "{}", text_of(&r));
@@ -744,7 +717,9 @@ async fn zero_results_explain_what_to_try() {
 
 #[tokio::test]
 async fn find_in_article_returns_cited_passages_and_guides_errors() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let r = call(
         &client,
         "find_in_article",
@@ -815,7 +790,9 @@ async fn find_in_article_returns_cited_passages_and_guides_errors() {
 
 #[tokio::test]
 async fn search_and_context_add_resource_links_for_their_citations() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     for (tool, args) in [
         ("search", json!({"query": "carbon dioxide", "limit": 4})),
         ("context", json!({"query": "carbon dioxide", "max_hits": 3})),
@@ -859,20 +836,13 @@ async fn search_and_context_add_resource_links_for_their_citations() {
 
 #[tokio::test]
 async fn resource_reads_are_windowed_and_say_how_to_continue() {
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
     let uri = format!("zim://{CLIMATE}/A/Carbon_dioxide");
     let read = |uri: String| {
         let client = &client;
-        async move {
-            let r = client
-                .read_resource(ReadResourceRequestParams::new(uri))
-                .await
-                .unwrap();
-            let ResourceContents::TextResourceContents { text, .. } = &r.contents[0] else {
-                panic!("expected text");
-            };
-            text.clone()
-        }
+        async move { common::read_text_resource(client, uri).await.0 }
     };
     let whole = read(uri.clone()).await;
     assert!(!whole.contains("[truncated:"), "fits the default window");
@@ -909,7 +879,9 @@ async fn resource_reads_are_windowed_and_say_how_to_continue() {
 #[tokio::test]
 async fn read_image_returns_image_blocks_svg_markup_and_guides_errors() {
     use base64::Engine as _;
-    let client = connect().await;
+    let Some(client) = connect().await else {
+        return;
+    };
 
     // A raster image: an image content block, with the facts as structured content.
     let r = call(
@@ -1020,5 +992,35 @@ async fn read_image_returns_image_blocks_svg_markup_and_guides_errors() {
     .await;
     assert_eq!(r.is_error, Some(true));
     assert!(text_of(&r).contains("not found"), "{}", text_of(&r));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn zero_char_limits_clamp_to_minimum_one() {
+    let Some(client) = connect().await else {
+        return;
+    };
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide", "max_chars": 0}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    let s = r.structured_content.unwrap();
+    assert_eq!(s["content"].as_str().unwrap().chars().count(), 1);
+    assert_eq!(s["next_offset"], 1);
+
+    let r = call(
+        &client,
+        "context",
+        json!({"query": "carbon", "budget_chars": 0}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    let t = text_of(&r);
+    assert!(t.contains("of 1 chars"), "{t}");
+    let s = r.structured_content.unwrap();
+    assert_eq!(s["excerpts"].as_array().unwrap().len(), 1);
     client.cancel().await.unwrap();
 }
