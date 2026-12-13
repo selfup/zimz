@@ -494,6 +494,11 @@ impl Library {
                 "query is empty; pass the words to search for, e.g. \"photosynthesis\"".into(),
             ));
         }
+        if req.min_score.is_some_and(|m| !m.is_finite()) {
+            return Err(Error::Invalid(
+                "min_score must be a finite number between 0.0 and 1.0".into(),
+            ));
+        }
         let limit = req.limit.clamp(1, 50);
         let hash = cursor_hash(req);
         let offset = match &req.cursor {

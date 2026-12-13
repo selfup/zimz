@@ -179,7 +179,7 @@ impl TopK {
     fn new(k: usize) -> Self {
         Self {
             k,
-            heap: BinaryHeap::with_capacity(k + 1),
+            heap: BinaryHeap::with_capacity(k.min(1024)),
         }
     }
 
@@ -189,11 +189,10 @@ impl TopK {
         }
         if self.heap.len() < self.k {
             self.heap.push(HeapEntry(s));
-        } else if let Some(worst) = self.heap.peek()
+        } else if let Some(mut worst) = self.heap.peek_mut()
             && s.better_than(&worst.0)
         {
-            self.heap.pop();
-            self.heap.push(HeapEntry(s));
+            *worst = HeapEntry(s);
         }
     }
 
@@ -688,5 +687,13 @@ mod tests {
             matched: 1,
         });
         assert!(z.into_sorted().is_empty());
+
+        let mut huge = TopK::new(usize::MAX);
+        huge.push(Scored {
+            docid: 1,
+            weight: 1.0,
+            matched: 1,
+        });
+        assert_eq!(huge.into_sorted().len(), 1);
     }
 }

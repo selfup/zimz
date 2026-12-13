@@ -1022,3 +1022,31 @@ async fn read_image_returns_image_blocks_svg_markup_and_guides_errors() {
     assert!(text_of(&r).contains("not found"), "{}", text_of(&r));
     client.cancel().await.unwrap();
 }
+
+#[tokio::test]
+async fn zero_char_limits_clamp_to_minimum_one() {
+    let client = connect().await;
+    let r = call(
+        &client,
+        "read_article",
+        json!({"archive": CLIMATE, "path": "Carbon dioxide", "max_chars": 0}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    let s = r.structured_content.unwrap();
+    assert_eq!(s["content"].as_str().unwrap().chars().count(), 1);
+    assert_eq!(s["next_offset"], 1);
+
+    let r = call(
+        &client,
+        "context",
+        json!({"query": "carbon", "budget_chars": 0}),
+    )
+    .await;
+    assert_eq!(r.is_error, Some(false), "{}", text_of(&r));
+    let t = text_of(&r);
+    assert!(t.contains("of 1 chars"), "{t}");
+    let s = r.structured_content.unwrap();
+    assert_eq!(s["excerpts"].as_array().unwrap().len(), 1);
+    client.cancel().await.unwrap();
+}

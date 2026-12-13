@@ -475,7 +475,7 @@ impl ZimServer {
         &self,
         Parameters(mut req): Parameters<ArticleRequest>,
     ) -> Result<CallToolResult, McpError> {
-        req.max_chars = req.max_chars.min(MAX_ARTICLE_CHARS);
+        req.max_chars = req.max_chars.clamp(1, MAX_ARTICLE_CHARS);
         let r = self
             .blocking(move |lib| lib.read_article(&req).map_err(|e| guide(lib, &e)))
             .await?;
@@ -573,7 +573,7 @@ impl ZimServer {
         &self,
         Parameters(mut req): Parameters<ContextRequest>,
     ) -> Result<CallToolResult, McpError> {
-        req.budget_chars = req.budget_chars.min(MAX_CONTEXT_CHARS);
+        req.budget_chars = req.budget_chars.clamp(1, MAX_CONTEXT_CHARS);
         let r = self
             .blocking(move |lib| lib.context(&req).map_err(|e| guide(lib, &e)))
             .await?;

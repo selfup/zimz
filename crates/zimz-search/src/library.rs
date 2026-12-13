@@ -381,6 +381,26 @@ impl ExtractCache {
         }
     }
 
+    /// Look up a full cached document first, then a capped one, recording one hit or miss.
+    fn get_full_or_capped(&self, slot_idx: usize, dirent_idx: u32) -> Option<Arc<Document>> {
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let hit = g
+            .map
+            .get(&(slot_idx, dirent_idx, false))
+            .cloned()
+            .or_else(|| g.map.get(&(slot_idx, dirent_idx, true)).cloned());
+        if let Some(d) = hit {
+            g.hits += 1;
+            Some(d)
+        } else {
+            g.misses += 1;
+            None
+        }
+    }
+
     fn insert(&self, key: (usize, u32, bool), doc: Arc<Document>) {
         let size = document_bytes(&doc);
         if size > self.budget {
@@ -704,18 +724,14 @@ impl Library {
         // already cached, or a previously capped one.
         if let Some(doc) = self
             .extract_cache
-            .get((slot_idx, dirent.index, false))
-            .or_else(|| self.extract_cache.get((slot_idx, dirent.index, true)))
+            .get_full_or_capped(slot_idx, dirent.index)
         {
             return Ok(doc);
         }
         let slot = &self.slots[slot_idx];
         let size = slot.archive.item_size(dirent)?;
-        if size > cap as u64 {
-            self.document_inner(slot_idx, dirent, Some(cap))
-        } else {
-            self.document_inner(slot_idx, dirent, None)
-        }
+        let effective_cap = (size > cap as u64).then_some(cap);
+        self.extract_and_cache(slot_idx, dirent, effective_cap)
     }
 
     fn document_inner(
@@ -728,6 +744,16 @@ impl Library {
         if let Some(doc) = self.extract_cache.get(key) {
             return Ok(doc);
         }
+        self.extract_and_cache(slot_idx, dirent, cap)
+    }
+
+    fn extract_and_cache(
+        &self,
+        slot_idx: usize,
+        dirent: &Dirent,
+        cap: Option<usize>,
+    ) -> Result<Arc<Document>> {
+        let key = (slot_idx, dirent.index, cap.is_some());
         let slot = &self.slots[slot_idx];
         let prefix = slot.link_prefix();
         let doc = match cap {

@@ -362,6 +362,9 @@ fn min_score_filters_and_empty_query_is_rejected() {
         f.library.search(&SearchRequest::new("   ")),
         Err(Error::Invalid(_))
     ));
+    let mut nan = SearchRequest::new("carbon");
+    nan.min_score = Some(f64::NAN);
+    assert!(matches!(f.library.search(&nan), Err(Error::Invalid(_))));
 }
 
 #[test]
@@ -792,18 +795,47 @@ fn document_for_snippet_checks_extract_cache_and_avoids_forced_cluster_cache() {
         .expect("compressed content item at blob 0");
 
     let before_clusters = archive.cluster_cache_stats().0;
+    let before_misses = lib.extract_cache_stats().misses;
     let first = lib.document_for_snippet(idx, &dirent).unwrap();
     assert_eq!(
         archive.cluster_cache_stats().0,
         before_clusters,
         "snippet extraction of an early blob should stream without caching the full cluster"
     );
+    assert_eq!(
+        lib.extract_cache_stats().misses,
+        before_misses + 1,
+        "an uncached snippet extraction counts as one miss, not three"
+    );
 
     // Repeat call hits extract_cache directly without touching the archive again.
-    let before_hits = lib.extract_cache_stats().hits;
+    let before = lib.extract_cache_stats();
     let second = lib.document_for_snippet(idx, &dirent).unwrap();
     assert!(std::sync::Arc::ptr_eq(&first, &second));
-    assert_eq!(lib.extract_cache_stats().hits, before_hits + 1);
+    let after = lib.extract_cache_stats();
+    assert_eq!(after.hits, before.hits + 1);
+    assert_eq!(after.misses, before.misses);
+}
+
+#[test]
+fn read_article_clamps_zero_max_chars_to_make_progress() {
+    let f = lib();
+    let mut req = ArticleRequest {
+        archive: CLIMATE.into(),
+        path: "Carbon dioxide".into(),
+        format: Format::Markdown,
+        section: None,
+        sections: Vec::new(),
+        offset: 0,
+        max_chars: 0,
+    };
+    let r = f.library.read_article(&req).unwrap();
+    assert_eq!(r.content.chars().count(), 1);
+    assert_eq!(r.next_offset, Some(1));
+    req.format = Format::Html;
+    let html = f.library.read_article(&req).unwrap();
+    assert_eq!(html.content.chars().count(), 1);
+    assert_eq!(html.next_offset, Some(1));
 }
 
 #[test]

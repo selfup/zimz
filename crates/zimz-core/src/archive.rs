@@ -745,9 +745,11 @@ impl Archive {
             },
             Entry::Follow(flight) => {
                 flight.wait();
-                self.cluster_coalesced.fetch_add(1, AtomicOrdering::Relaxed);
                 match self.clusters.peek(index) {
-                    Some(data) => Coalesced::Cached(data),
+                    Some(data) => {
+                        self.cluster_coalesced.fetch_add(1, AtomicOrdering::Relaxed);
+                        Coalesced::Cached(data)
+                    }
                     None => Coalesced::Retry,
                 }
             }
@@ -760,28 +762,29 @@ impl Archive {
     pub fn blob(&self, cluster: u32, blob: u32) -> Result<Blob<'_>> {
         let data = match self.clusters.get(cluster) {
             Some(data) => data,
-            None if self.streamed.take(cluster) => self.load_cluster(cluster)?,
-            None => match self.coalesce(cluster) {
-                Coalesced::Cached(data) => data,
-                other => {
-                    // held until the cluster is cached (or the read is done), so that
-                    // threads wanting the same cluster wait instead of decoding it again
-                    let _lead = match other {
-                        Coalesced::Decode(guard) => Some(guard),
-                        _ => None,
-                    };
-                    let offset = self.cluster_offset(cluster)?;
-                    let cfg = self.cluster_read_config();
-                    match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)? {
-                        StreamedBlob::Blob(bytes) => {
-                            self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
-                            self.streamed.mark(cluster);
-                            return Ok(Blob {
-                                inner: BlobInner::Borrowed(Cow::Owned(bytes)),
-                            });
+            None => loop {
+                match self.coalesce(cluster) {
+                    Coalesced::Cached(data) => break data,
+                    Coalesced::Decode(_lead) => {
+                        let offset = self.cluster_offset(cluster)?;
+                        let cfg = self.cluster_read_config();
+                        if self.streamed.take(cluster) {
+                            let data = read_cluster(self.source.as_ref(), cluster, offset, &cfg)?;
+                            break self.cache_cluster(data);
                         }
-                        StreamedBlob::Cluster(data) => self.cache_cluster(data),
+                        match read_cluster_blob(self.source.as_ref(), cluster, offset, blob, &cfg)?
+                        {
+                            StreamedBlob::Blob(bytes) => {
+                                self.blob_streams.fetch_add(1, AtomicOrdering::Relaxed);
+                                self.streamed.mark(cluster);
+                                return Ok(Blob {
+                                    inner: BlobInner::Borrowed(Cow::Owned(bytes)),
+                                });
+                            }
+                            StreamedBlob::Cluster(data) => break self.cache_cluster(data),
+                        }
                     }
+                    Coalesced::Retry => {}
                 }
             },
         };

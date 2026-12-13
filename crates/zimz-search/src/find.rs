@@ -415,9 +415,10 @@ fn passage_bounds(
     if start > 0 {
         // do not start mid-word: move up to the next word start, but not past the hit
         let head = &markdown[start..first.byte_start];
-        if let Some(skip) = head.find(char::is_whitespace) {
-            let skipped = head[..=skip].chars().count();
-            start += skip + 1;
+        if let Some((skip, ch)) = head.char_indices().find(|&(_, c)| c.is_whitespace()) {
+            let next = skip + ch.len_utf8();
+            let skipped = head[..next].chars().count();
+            start += next;
             back -= skipped.min(back);
         }
     }
@@ -642,5 +643,26 @@ mod tests {
         assert_eq!(section_at(&secs, 0), None);
         assert_eq!(section_at(&secs, md.find("body a").unwrap()), Some(0));
         assert_eq!(section_at(&secs, md.find("body b").unwrap()), Some(1));
+    }
+
+    #[test]
+    fn multibyte_whitespace_in_passage_bounds_does_not_panic() {
+        for ws in ['\u{00a0}', '\u{3000}'] {
+            let md = format!(
+                "{}prefix{ws}middle{ws}needle{ws}suffix{}",
+                "a".repeat(80),
+                "b".repeat(80)
+            );
+            let found = find_passages(&md, &[], &analyzer(), "needle", 1, 30).unwrap();
+            assert_eq!(found.matches.len(), 1);
+            let m = &found.matches[0];
+            assert!(m.text.contains("needle"));
+            let at: String = md
+                .chars()
+                .skip(m.offset)
+                .take(m.text.chars().count())
+                .collect();
+            assert_eq!(at, m.text);
+        }
     }
 }

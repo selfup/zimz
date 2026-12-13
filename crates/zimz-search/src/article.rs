@@ -323,7 +323,7 @@ fn read_passages(doc: &Document, uri: &str, req: &ArticleRequest) -> Result<Vec<
     // Allocate short passages first so their unused share is available to longer ones.
     let mut order: Vec<_> = (0..limits.len()).collect();
     order.sort_by_key(|&i| limits[i]);
-    let mut remaining = req.max_chars;
+    let mut remaining = req.max_chars.max(1);
     for (n, i) in order.into_iter().enumerate() {
         limits[i] = limits[i].min(remaining.div_ceil(limits.len() - n));
         remaining -= limits[i];
@@ -362,7 +362,7 @@ fn raw_article(
     }
     let data = slot.archive().item_data(&resolved.dirent)?;
     let html = String::from_utf8_lossy(&data);
-    let (content, total, next) = char_window(&html, req.offset, req.max_chars);
+    let (content, total, next) = char_window(&html, req.offset, req.max_chars.max(1));
     Ok(ArticleResponse {
         archive: slot.name().to_string(),
         path: resolved.path,
@@ -389,7 +389,7 @@ impl Library {
         let (idx, is_citation) = self.target_slot(&req.archive, &req.path)?;
         let slot = &self.slots()[idx];
         let resolved = slot.resolve_entry(&req.path)?;
-        let max_chars = req.max_chars;
+        let max_chars = req.max_chars.max(1);
         let uri = slot.uri(&resolved.path);
         let fragment = req
             .path

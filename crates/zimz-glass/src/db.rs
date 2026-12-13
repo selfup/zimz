@@ -302,59 +302,44 @@ pub struct ValueReader<'a> {
     /// `\0\xd8` + the slot, followed by the docid when looking a chunk up.
     key: Vec<u8>,
     prefix_len: usize,
-    chunk: Cow<'a, [u8]>,
-    loaded: bool,
+    loaded: Option<ValueChunk<'a>>,
+}
+
+#[derive(Debug, Clone)]
+struct ValueChunk<'a> {
+    data: Cow<'a, [u8]>,
     /// Docid of the chunk's first value.
     first_did: u32,
-    /// Docid of the value the reader is on, whose bytes are `chunk[start..end]`.
+    /// Docid of the value the reader is on, whose bytes are `data[start..end]`.
     cur: u32,
     start: usize,
     end: usize,
 }
 
-impl<'a> ValueReader<'a> {
-    fn new(cursor: Cursor<'a>, slot: u32) -> Self {
-        let mut key = b"\x00\xd8".to_vec();
-        push_uint(&mut key, u64::from(slot));
-        let prefix_len = key.len();
-        Self {
-            cursor,
-            slot,
-            key,
-            prefix_len,
-            chunk: Cow::Borrowed(&[]),
-            loaded: false,
-            first_did: 0,
+impl<'a> ValueChunk<'a> {
+    fn open(data: Cow<'a, [u8]>, first_did: u32) -> Result<Self> {
+        let mut chunk = Self {
+            data,
+            first_did,
             cur: 0,
             start: 0,
             end: 0,
-        }
-    }
-
-    /// The value of `did`, or `None` when the document has no value in this slot.
-    pub fn get(&mut self, did: u32) -> Result<Option<&[u8]>> {
-        if self.loaded && did >= self.first_did {
-            if did < self.cur {
-                self.rewind()?;
-            }
-            while self.cur < did && self.advance()? {}
-            // reaching a document at or past `did` inside the chunk settles it: the
-            // next chunk starts after that document. Running off the end does not, since
-            // `did` may be in a later chunk.
-            if self.cur >= did {
-                return Ok(self.current(did));
-            }
-        }
-        self.lookup(did)
+        };
+        chunk.rewind()?;
+        Ok(chunk)
     }
 
     fn current(&self, did: u32) -> Option<&[u8]> {
-        (self.cur == did).then(|| &self.chunk[self.start..self.end])
+        (self.cur == did).then(|| &self.data[self.start..self.end])
+    }
+
+    fn exhausted(&self) -> bool {
+        self.end >= self.data.len()
     }
 
     /// Go back to the chunk's first value.
     fn rewind(&mut self) -> Result<()> {
-        let mut r = Reader::new(&self.chunk);
+        let mut r = Reader::new(&self.data);
         let len = r.string()?.len();
         self.cur = self.first_did;
         self.end = r.pos;
@@ -364,11 +349,11 @@ impl<'a> ValueReader<'a> {
 
     /// Move to the next value of the chunk; `false` at its end.
     fn advance(&mut self) -> Result<bool> {
-        if self.end >= self.chunk.len() {
+        if self.end >= self.data.len() {
             return Ok(false);
         }
         let mut r = Reader {
-            data: &self.chunk,
+            data: &self.data,
             pos: self.end,
         };
         let delta = r.u32()?;
@@ -383,11 +368,47 @@ impl<'a> ValueReader<'a> {
         self.start = r.pos - len;
         Ok(true)
     }
+}
+
+impl<'a> ValueReader<'a> {
+    fn new(cursor: Cursor<'a>, slot: u32) -> Self {
+        let mut key = b"\x00\xd8".to_vec();
+        push_uint(&mut key, u64::from(slot));
+        let prefix_len = key.len();
+        Self {
+            cursor,
+            slot,
+            key,
+            prefix_len,
+            loaded: None,
+        }
+    }
+
+    /// The value of `did`, or `None` when the document has no value in this slot.
+    pub fn get(&mut self, did: u32) -> Result<Option<&[u8]>> {
+        let settled = if let Some(chunk) = self.loaded.as_mut()
+            && did >= chunk.first_did
+        {
+            if did < chunk.cur {
+                chunk.rewind()?;
+            }
+            while chunk.cur < did && chunk.advance()? {}
+            // reaching a document at or past `did` inside the chunk settles it: the
+            // next chunk starts after that document. Running off the end does not, since
+            // `did` may be in a later chunk.
+            chunk.cur >= did
+        } else {
+            false
+        };
+        if settled {
+            return Ok(self.loaded.as_ref().and_then(|c| c.current(did)));
+        }
+        self.lookup(did)
+    }
 
     /// Find the chunk that would hold `did` (the last one starting at or before it) and
     /// read up to `did` in it.
     fn lookup(&mut self, did: u32) -> Result<Option<&[u8]>> {
-        self.loaded = false;
         self.key.truncate(self.prefix_len);
         push_uint_preserving_sort(&mut self.key, u64::from(did));
         let exact = self.cursor.seek(&self.key)?;
@@ -412,12 +433,19 @@ impl<'a> ValueReader<'a> {
             }
             fd
         };
-        self.chunk = self.cursor.tag()?;
-        self.first_did = first_did;
-        self.rewind()?;
-        self.loaded = true;
-        while self.cur < did && self.advance()? {}
-        Ok(self.current(did))
+        if let Some(chunk) = self.loaded.as_ref()
+            && chunk.first_did == first_did
+            && chunk.exhausted()
+            && did > chunk.cur
+        {
+            // The seek landed back on the chunk we already walked to its end: no chunk
+            // starts in `(first_did, did]`, so `did` is absent in the gap or tail.
+            return Ok(None);
+        }
+        let mut chunk = ValueChunk::open(self.cursor.tag()?, first_did)?;
+        while chunk.cur < did && chunk.advance()? {}
+        self.loaded = Some(chunk);
+        Ok(self.loaded.as_ref().and_then(|c| c.current(did)))
     }
 }
 
