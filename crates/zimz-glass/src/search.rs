@@ -76,12 +76,29 @@ pub struct Hit {
     pub matched_terms: u32,
 }
 
+/// How much of the matching set a search has to look at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Exactness {
+    /// Visit every matching document, so `total` is the exact number of matches.
+    #[default]
+    Exact,
+    /// The hits are exactly what [`Exactness::Exact`] returns, but documents that cannot
+    /// reach them are not visited, so for an OR query `total` is an estimate. Much
+    /// cheaper when a query mixes rare and common terms.
+    Estimate,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SearchResults {
     /// Hits `offset..offset+limit`, best first.
     pub hits: Vec<Hit>,
-    /// Exact number of matching documents.
+    /// The number of matching documents: exact unless `total_is_estimate`.
     pub total: u32,
+    /// `total` is an estimate (an [`Exactness::Estimate`] search skipped
+    /// documents that could not reach the hits).
+    pub total_is_estimate: bool,
+    /// Documents whose score was computed. Equal to `total` for an exact search.
+    pub scored: u32,
     pub max_weight: f64,
 }
 
@@ -177,6 +194,16 @@ impl TopK {
         {
             self.heap.pop();
             self.heap.push(HeapEntry(s));
+        }
+    }
+
+    /// The weight a document has to beat to enter the top `k`: the worst kept weight
+    /// once `k` documents are kept, `None` before that.
+    fn threshold(&self) -> Option<f64> {
+        if self.k > 0 && self.heap.len() >= self.k {
+            self.heap.peek().map(|worst| worst.0.weight)
+        } else {
+            None
         }
     }
 
@@ -311,6 +338,145 @@ fn eval_or(
     Ok(())
 }
 
+/// Relative slack on every score bound. A bound is a sum of per-term maxima, a real score
+/// a sum of per-term parts added in another order, so the two can differ in the last
+/// bits of a float; a document is only skipped when its bound is below the threshold by
+/// more than that.
+const BOUND_SLACK: f64 = 1e-9;
+
+/// The most a term can add to any document's score: its weight with the largest
+/// within-document frequency the term can have and the shortest document possible. Every
+/// part is non-negative, so these bound the sum.
+fn max_part(list: &TermList<'_>, len_factor: f64) -> f64 {
+    doc_part(list.weight, list.pl.wdf_upper_bound(), 0, len_factor)
+}
+
+/// [`eval_or`] for a search that only needs the top `k` (`MaxScore`). Once `k` documents
+/// are kept, the terms that cannot lift a document above the worst of them even
+/// together (the lowest bounds, summed) stop producing candidates; they are only looked
+/// up in documents the other terms bring, and a document is dropped as soon as its
+/// score plus what is left to find cannot reach the worst kept one.
+///
+/// Documents arrive in increasing docid order, and the ranking prefers the lower docid on
+/// equal weights, so a document that can only tie the worst kept one never gets in. That
+/// makes skipping a document whose bound is at most the threshold exact: the hits, their
+/// weights (summed in the same order as `eval_or`, so bit for bit) and the matched-term
+/// counts are those of the exhaustive evaluation. Only the count of matches is lost.
+///
+/// Returns whether any document may have been left out.
+fn eval_or_top(
+    lists: &mut [TermList<'_>],
+    doclens: &mut PostList<'_>,
+    len_factor: f64,
+    out: &mut Collector,
+) -> Result<bool> {
+    use std::cmp::Reverse;
+    let n = lists.len();
+    let bounds: Vec<f64> = lists.iter().map(|l| max_part(l, len_factor)).collect();
+    // lists by increasing bound, and the sums of the first j of them
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| bounds[a].total_cmp(&bounds[b]).then(a.cmp(&b)));
+    let mut prefix = vec![0.0f64; n + 1];
+    for (j, &i) in order.iter().enumerate() {
+        prefix[j + 1] = prefix[j] + bounds[i];
+    }
+    // `order[..non_essential]` are the lists that no longer produce candidates
+    let mut non_essential = 0usize;
+    let mut essential = vec![true; n];
+
+    let mut heap: BinaryHeap<Reverse<(u32, usize)>> = BinaryHeap::new();
+    for (i, l) in lists.iter().enumerate() {
+        if !l.pl.at_end() {
+            heap.push(Reverse((l.pl.docid(), i)));
+        }
+    }
+    let mut members: Vec<usize> = Vec::new();
+    // wdf of the current candidate in each list that has it
+    let mut wdfs: Vec<Option<u32>> = vec![None; n];
+    let mut skipped = false;
+    while let Some(Reverse((did, first))) = heap.pop() {
+        if !essential[first] {
+            continue; // a list that stopped producing candidates
+        }
+        members.clear();
+        members.push(first);
+        while let Some(Reverse((d, i))) = heap.peek().copied() {
+            if d != did {
+                break;
+            }
+            heap.pop();
+            if essential[i] {
+                members.push(i);
+            }
+        }
+        let threshold = out.top.threshold();
+        let beatable = |ceiling: f64| threshold.is_none_or(|t| ceiling * (1.0 + BOUND_SLACK) > t);
+
+        let mut ceiling = prefix[non_essential];
+        for &i in &members {
+            ceiling += bounds[i];
+        }
+        let mut weight_so_far = 0.0;
+        let mut live = beatable(ceiling);
+        if live {
+            let len = if doclens.jump_to(did)? {
+                doclens.wdf()
+            } else {
+                0
+            };
+            for &i in &members {
+                let wdf = lists[i].pl.wdf();
+                wdfs[i] = Some(wdf);
+                weight_so_far += doc_part(lists[i].weight, wdf, len, len_factor);
+            }
+            // the other lists, the ones that can add most first
+            for t in (0..non_essential).rev() {
+                if !beatable(weight_so_far + prefix[t + 1]) {
+                    live = false;
+                    break;
+                }
+                let i = order[t];
+                let l = &mut lists[i];
+                if !l.pl.at_end() && l.pl.skip_to(did)? && l.pl.docid() == did {
+                    let wdf = l.pl.wdf();
+                    wdfs[i] = Some(wdf);
+                    weight_so_far += doc_part(l.weight, wdf, len, len_factor);
+                }
+            }
+            if live {
+                // add the parts in list order, as `eval_or` does
+                let mut weight = 0.0;
+                let mut matched = 0u32;
+                for (i, wdf) in wdfs.iter().enumerate() {
+                    if let &Some(wdf) = wdf {
+                        weight += doc_part(lists[i].weight, wdf, len, len_factor);
+                        matched += 1;
+                    }
+                }
+                out.record(did, weight, matched);
+            }
+            wdfs.fill(None);
+        }
+        skipped |= !live;
+        for &i in &members {
+            if lists[i].pl.advance()? {
+                heap.push(Reverse((lists[i].pl.docid(), i)));
+            }
+        }
+        // a higher threshold may retire more lists
+        if let Some(t) = out.top.threshold() {
+            while non_essential < n && prefix[non_essential + 1] * (1.0 + BOUND_SLACK) <= t {
+                essential[order[non_essential]] = false;
+                non_essential += 1;
+            }
+            if non_essential == n {
+                break; // no document can reach the threshold any more
+            }
+        }
+    }
+    Ok(skipped || non_essential > 0)
+}
+
 /// Xapian's `convert_to_percent`: relative to the best hit, scaled by the fraction of
 /// query terms the best hit matched.
 #[allow(
@@ -331,12 +497,26 @@ fn percent_of(weight: f64, best: Option<Scored>, query_terms: usize) -> u8 {
     p
 }
 
-/// Evaluate `query` and return hits `offset..offset+limit` in Xapian order.
+/// Evaluate `query` and return hits `offset..offset+limit` in Xapian order, with the
+/// exact number of matches.
 pub fn search(
     db: &GlassDb<'_>,
     query: &Query,
     offset: usize,
     limit: usize,
+) -> Result<SearchResults> {
+    search_with(db, query, offset, limit, Exactness::Exact)
+}
+
+/// [`search`], allowed to skip documents that cannot reach the hits when `exactness` is
+/// [`Exactness::Estimate`]. The hits never differ; only `total` (and how much work it
+/// takes) does, and only for OR queries.
+pub fn search_with(
+    db: &GlassDb<'_>,
+    query: &Query,
+    offset: usize,
+    limit: usize,
+    exactness: Exactness,
 ) -> Result<SearchResults> {
     if query.terms.is_empty() {
         return Ok(SearchResults::default());
@@ -366,10 +546,26 @@ pub fn search(
         total: 0,
         best: None,
     };
+    let mut skipped = false;
     match query.op {
         Op::And => eval_and(&mut lists, &mut doclens, len_factor, &mut out)?,
+        Op::Or if exactness == Exactness::Estimate && out.top.k > 0 => {
+            skipped = eval_or_top(&mut lists, &mut doclens, len_factor, &mut out)?;
+        }
         Op::Or => eval_or(&mut lists, &mut doclens, len_factor, &mut out)?,
     }
+    let scored = out.total;
+    let total = if skipped {
+        let freqs: Vec<u32> = lists.iter().map(|l| l.pl.term_freq()).collect();
+        let ceiling = freqs
+            .iter()
+            .fold(0u32, |a, &f| a.saturating_add(f))
+            .min(n)
+            .max(scored);
+        crate::suggest::synonym_termfreq_estimate(&freqs, n).clamp(scored, ceiling)
+    } else {
+        scored
+    };
     let best = out.best;
     let max_weight = best.map_or(0.0, |b| b.weight);
     let hits = out
@@ -387,7 +583,9 @@ pub fn search(
         .collect();
     Ok(SearchResults {
         hits,
-        total: out.total,
+        total,
+        total_is_estimate: skipped,
+        scored,
         max_weight,
     })
 }
@@ -413,6 +611,41 @@ mod tests {
         assert!(
             (doc_part(w, 1, 1, 0.01) - w * 1.0 / (1.0 * (0.5 * 0.5 + 0.5) + 1.0)).abs() < 1e-12
         );
+    }
+
+    #[test]
+    fn threshold_is_the_worst_kept_weight_once_full() {
+        let hit = |docid, weight| Scored {
+            docid,
+            weight,
+            matched: 1,
+        };
+        let mut t = TopK::new(2);
+        assert_eq!(t.threshold(), None);
+        t.push(hit(1, 3.0));
+        assert_eq!(t.threshold(), None, "not full yet");
+        t.push(hit(2, 1.0));
+        assert_eq!(t.threshold(), Some(1.0));
+        t.push(hit(3, 2.0));
+        assert_eq!(t.threshold(), Some(2.0), "the worst of the kept two");
+        t.push(hit(4, 2.0));
+        assert_eq!(
+            t.threshold(),
+            Some(2.0),
+            "a tie with a higher docid stays out"
+        );
+        assert_eq!(TopK::new(0).threshold(), None);
+    }
+
+    #[test]
+    fn max_part_bounds_every_part_a_term_can_add() {
+        let w = term_weight(1000, 20, 1);
+        let bound = doc_part(w, 7, 0, 0.01);
+        for wdf in 0..=7 {
+            for len in [0, 1, 5, 100, 10_000] {
+                assert!(doc_part(w, wdf, len, 0.01) <= bound, "wdf {wdf} len {len}");
+            }
+        }
     }
 
     #[test]

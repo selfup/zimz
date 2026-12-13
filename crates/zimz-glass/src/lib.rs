@@ -37,4 +37,4 @@ pub use analyzer::Analyzer;
 pub use db::GlassDb;
 pub use error::{Error, Result};
 pub use postlist::PostList;
-pub use search::{Hit, Op, Query, SearchResults, search};
+pub use search::{Exactness, Hit, Op, Query, SearchResults, search, search_with};
