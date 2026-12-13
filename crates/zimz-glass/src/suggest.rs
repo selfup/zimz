@@ -152,14 +152,13 @@ impl Union<'_> {
         if self.docid >= target {
             return Ok(true);
         }
-        let mut members = std::mem::take(&mut self.members);
-        for i in members.drain(..) {
+        for &i in &self.members {
             if self.lists[i].skip_to(target)? {
                 self.heap
                     .push(std::cmp::Reverse((self.lists[i].docid(), i)));
             }
         }
-        self.members = members;
+        self.members.clear();
         // lists still in the heap may also be below the target; the heap is ordered by
         // docid, so only the ones at the top need advancing
         while let Some(std::cmp::Reverse((d, i))) = self.heap.peek().copied() {
@@ -296,6 +295,12 @@ struct Picked {
     target: Option<Vec<u8>>,
 }
 
+struct PhraseWord<'a> {
+    pl: PostList<'a>,
+    weight: f64,
+    positions: PositionReader<'a>,
+}
+
 /// libzim-compatible title suggestions for `text`.
 #[allow(clippy::too_many_lines)]
 pub fn suggest(
@@ -340,10 +345,12 @@ pub fn suggest(
         if !expansions.is_empty() {
             let freqs: Vec<u32> = expansions.iter().map(|e| e.term_freq).collect();
             let est = synonym_termfreq_estimate(&freqs, n_docs);
-            let lists = expansions
-                .iter()
-                .filter_map(|e| db.postlist_bytes(&e.term).transpose())
-                .collect::<Result<Vec<_>>>()?;
+            let mut lists = Vec::with_capacity(expansions.len());
+            for e in &expansions {
+                if let Some(pl) = db.postlist_bytes(&e.term)? {
+                    lists.push(pl);
+                }
+            }
             synonym = Some((Union::new(lists), term_weight(n_docs, est)));
         }
         let stem = stem_some(analyzer, p);
@@ -357,32 +364,30 @@ pub fn suggest(
     }
 
     // --- phrase subqueries use the unstemmed words (STEM_NONE)
-    let mut phrase_terms: Vec<(String, f64)> = Vec::new();
+    let mut phrase_words: Vec<PhraseWord<'_>> = Vec::with_capacity(words.len());
     let mut phrase_possible = true;
     for w in &words {
-        match db.postlist(w)? {
-            Some(pl) => phrase_terms.push((w.clone(), term_weight(n_docs, pl.term_freq()))),
-            None => phrase_possible = false,
+        if let Some(pl) = db.postlist(w)? {
+            let weight = term_weight(n_docs, pl.term_freq());
+            phrase_words.push(PhraseWord {
+                pl,
+                weight,
+                positions: PositionReader::new(db, w),
+            });
+        } else {
+            phrase_possible = false;
+            break;
         }
     }
-    let anchor_weight = db
-        .postlist(ANCHOR_TERM)?
-        .map(|pl| term_weight(n_docs, pl.term_freq()));
-    let mut phrase_lists: Vec<PostList<'_>> = Vec::new();
-    if phrase_possible {
-        for (w, _) in &phrase_terms {
-            phrase_lists.push(
-                db.postlist(w)?
-                    .ok_or_else(|| Error::corrupt("term vanished"))?,
-            );
-        }
-    }
-
-    let mut word_positions: Vec<PositionReader<'_>> = phrase_terms
-        .iter()
-        .map(|(w, _)| PositionReader::new(db, w))
-        .collect();
-    let mut anchor_positions = PositionReader::new(db, ANCHOR_TERM);
+    let (anchor_weight, mut anchor_positions) = if phrase_possible {
+        let aw = db
+            .postlist(ANCHOR_TERM)?
+            .map(|pl| term_weight(n_docs, pl.term_freq()));
+        let ap = aw.map(|_| PositionReader::new(db, ANCHOR_TERM));
+        (aw, ap)
+    } else {
+        (None, None)
+    };
 
     let mut doclens = db
         .doc_lengths()?
@@ -390,8 +395,16 @@ pub fn suggest(
     let mut matches: Vec<Scored> = Vec::new();
     // per-candidate buffers, reused: wdfs of the phrase words, and their position lists
     // with the anchor term's list in slot 0
-    let mut wdfs: Vec<u32> = Vec::with_capacity(phrase_lists.len());
-    let mut poslists: Vec<Vec<u32>> = vec![Vec::new(); words.len() + 1];
+    let mut wdfs: Vec<u32> = if phrase_possible {
+        Vec::with_capacity(phrase_words.len())
+    } else {
+        Vec::new()
+    };
+    let mut poslists: Vec<Vec<u32>> = if phrase_possible {
+        vec![Vec::new(); words.len() + 1]
+    } else {
+        Vec::new()
+    };
 
     // candidate stream: intersection of fixed terms and the partial branch (if any)
     let mut cand: Option<u32> = None;
@@ -401,7 +414,9 @@ pub fn suggest(
                           alt: &mut Option<(PostList<'_>, f64)>,
                           prev: Option<u32>|
      -> Result<Option<u32>> {
-        let mut target = prev.map_or(1, |p| p + 1);
+        let Some(mut target) = prev.map_or(Some(1), |p| p.checked_add(1)) else {
+            return Ok(None);
+        };
         'outer: loop {
             // smallest docid >= target common to all fixed lists
             if has_fixed {
@@ -476,9 +491,9 @@ pub fn suggest(
         if phrase_possible {
             let mut all = true;
             wdfs.clear();
-            for pl in &mut phrase_lists {
-                if pl.skip_to(did)? && pl.docid() == did {
-                    wdfs.push(pl.wdf());
+            for pw in &mut phrase_words {
+                if pw.pl.jump_to(did)? {
+                    wdfs.push(pw.pl.wdf());
                 } else {
                     all = false;
                     break;
@@ -486,24 +501,24 @@ pub fn suggest(
             }
             if all {
                 let mut have_positions = true;
-                for (reader, list) in word_positions.iter_mut().zip(&mut poslists[1..]) {
-                    if !reader.get_into(did, list)? || list.is_empty() {
+                for (pw, list) in phrase_words.iter_mut().zip(&mut poslists[1..]) {
+                    if !pw.positions.get_into(did, list)? || list.is_empty() {
                         have_positions = false;
                         break;
                     }
                 }
                 if have_positions {
-                    let phrase_weight: f64 = phrase_terms
+                    let phrase_weight: f64 = phrase_words
                         .iter()
                         .zip(&wdfs)
-                        .map(|((_, w), &wdf)| doc_part(*w, wdf, len, len_factor))
+                        .map(|(pw, &wdf)| doc_part(pw.weight, wdf, len, len_factor))
                         .sum();
                     if phrase_matches(&poslists[1..], words.len() as u32) {
                         weight += phrase_weight;
                         // Anchored phrase requires the same words consecutively right after
                         // ANCHOR_TERM (window = n + 1), which is impossible if phrase failed.
-                        if let Some(aw) = anchor_weight
-                            && anchor_positions.get_into(did, &mut poslists[0])?
+                        if let (Some(aw), Some(ap)) = (anchor_weight, anchor_positions.as_mut())
+                            && ap.get_into(did, &mut poslists[0])?
                             && phrase_matches(&poslists, words.len() as u32 + 1)
                         {
                             weight += phrase_weight + doc_part(aw, 1, len, len_factor);
@@ -525,6 +540,7 @@ pub fn suggest(
     let mut targets = slots.get("targetPath").map(|&slot| db.value_reader(slot));
     let want = offset.saturating_add(limit);
     let mut picked: Vec<Picked> = Vec::new();
+    let mut group: Vec<Picked> = Vec::new();
     let mut seen: HashSet<Vec<u8>> = HashSet::new();
     let mut i = 0usize;
     while i < matches.len() && picked.len() < want {
@@ -534,7 +550,7 @@ pub fn suggest(
         }
         // within a tie group the candidates are in docid order, which is the order the
         // value readers are cheap in; the group is put in title order afterwards
-        let mut group: Vec<Picked> = Vec::with_capacity(j - i);
+        group.clear();
         for m in &matches[i..j] {
             group.push(Picked {
                 docid: m.docid,
@@ -547,7 +563,7 @@ pub fn suggest(
             });
         }
         group.sort_by(|a, b| a.title.cmp(&b.title).then(a.docid.cmp(&b.docid)));
-        for p in group {
+        for p in group.drain(..) {
             if picked.len() >= want {
                 break;
             }

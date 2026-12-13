@@ -6,11 +6,12 @@
 //! empty term (key `\0\xe0`).
 
 use crate::pack::{
-    Reader, push_string_preserving_sort, push_uint_preserving_sort, read_string_preserving_sort,
+    Reader, encode_uint_preserving_sort, push_string_preserving_sort, push_uint_preserving_sort,
+    read_string_preserving_sort_cow,
 };
 use std::borrow::Cow;
 
-use crate::table::Cursor;
+use crate::table::{Cursor, MAX_KEY_LEN};
 use crate::{Error, Result};
 
 /// Key of a term's first chunk, or of the chunk starting at `did`.
@@ -27,17 +28,30 @@ pub fn make_key(term: &[u8], did: Option<u32>) -> Vec<u8> {
     key
 }
 
-/// Split a POSTLIST key into `(term, first docid of the chunk)`; `None` when the key is
-/// not a posting-list key (metadata, value chunks, …).
-pub fn parse_key(key: &[u8]) -> Result<Option<(Vec<u8>, Option<u32>)>> {
+/// Key of a term's first chunk, borrowing `term` directly when no escaping is needed.
+pub(crate) fn first_chunk_key(term: &[u8]) -> Cow<'_, [u8]> {
+    if term.is_empty() {
+        Cow::Borrowed(b"\x00\xe0")
+    } else if !term.contains(&0) {
+        Cow::Borrowed(term)
+    } else {
+        Cow::Owned(make_key(term, None))
+    }
+}
+
+pub(crate) type ParsedKey<'a> = (Cow<'a, [u8]>, Option<u32>);
+
+/// Split a POSTLIST key into `(term, first docid of the chunk)` without allocating when
+/// the key contains no `\0\xff` escape; `None` when not a posting-list key.
+pub(crate) fn parse_key_cow(key: &[u8]) -> Result<Option<ParsedKey<'_>>> {
     let mut r = Reader::new(key);
     let term = if key.starts_with(b"\x00\xe0") {
         r.pos = 2;
-        Vec::new()
+        Cow::Borrowed(&[][..])
     } else if key.first() == Some(&0) {
         return Ok(None);
     } else {
-        let (term, terminated) = read_string_preserving_sort(&mut r);
+        let (term, terminated) = read_string_preserving_sort_cow(&mut r);
         if !terminated {
             return Ok(Some((term, None)));
         }
@@ -49,6 +63,12 @@ pub fn parse_key(key: &[u8]) -> Result<Option<(Vec<u8>, Option<u32>)>> {
     let did = u32::try_from(r.uint_preserving_sort()?)
         .map_err(|_| Error::corrupt("docid overflow in postlist key"))?;
     Ok(Some((term, Some(did))))
+}
+
+/// Split a POSTLIST key into `(term, first docid of the chunk)`; `None` when the key is
+/// not a posting-list key (metadata, value chunks, …).
+pub fn parse_key(key: &[u8]) -> Result<Option<(Vec<u8>, Option<u32>)>> {
+    Ok(parse_key_cow(key)?.map(|(term, did)| (term.into_owned(), did)))
 }
 
 /// Iterator over the `(docid, wdf)` pairs of one term.
@@ -72,7 +92,7 @@ pub struct PostList<'a> {
 impl<'a> PostList<'a> {
     /// Open the posting list of `term` (empty = document lengths); `None` if absent.
     pub(crate) fn open(mut cursor: Cursor<'a>, term: &[u8]) -> Result<Option<Self>> {
-        if !cursor.find_entry(&make_key(term, None))? {
+        if !cursor.find_entry(&first_chunk_key(term))? {
             return Ok(None);
         }
         let tag = cursor.tag()?;
@@ -196,11 +216,11 @@ impl<'a> PostList<'a> {
             self.at_end = true;
             return Err(Error::corrupt("unexpected end of posting list"));
         }
-        let Some((term, Some(newdid))) = parse_key(self.cursor.key()?)? else {
+        let Some((term, Some(newdid))) = parse_key_cow(self.cursor.key()?)? else {
             self.at_end = true;
             return Err(Error::corrupt("posting list chunk has a bad key"));
         };
-        if term != self.term || newdid <= self.did {
+        if term.as_ref() != self.term.as_slice() || newdid <= self.did {
             self.at_end = true;
             return Err(Error::corrupt("posting list chunks out of order"));
         }
@@ -227,19 +247,7 @@ impl<'a> PostList<'a> {
             return Ok(true);
         }
         if desired <= self.last_did_in_chunk {
-            while self.pos < self.tag.len() {
-                let mut r = Reader {
-                    data: &self.tag,
-                    pos: self.pos,
-                };
-                let inc = r.u32()?;
-                self.did = self
-                    .did
-                    .checked_add(inc)
-                    .and_then(|d| d.checked_add(1))
-                    .ok_or_else(|| Error::corrupt("docid overflow in postlist"))?;
-                self.wdf = r.u32()?;
-                self.pos = r.pos;
+            while self.next_in_chunk()? {
                 if self.did >= desired {
                     return Ok(true);
                 }
@@ -252,22 +260,37 @@ impl<'a> PostList<'a> {
     }
 
     fn move_to_chunk_containing(&mut self, desired: u32) -> Result<()> {
-        let _ = self.cursor.seek(&make_key(&self.term, Some(desired)))?;
-        let key = if self.cursor.after_end() {
+        // Encode the seek key on the stack for ordinary terms so cross-chunk skips
+        // neither allocate nor inflate `PostList`'s size with a scratch `Vec`.
+        let mut stack = [0u8; MAX_KEY_LEN + 16];
+        let heap;
+        let seek_key: &[u8] = if self.term.is_empty() {
+            stack[0] = 0;
+            stack[1] = 0xe0;
+            let len = 2 + encode_uint_preserving_sort(u64::from(desired), &mut stack[2..]);
+            &stack[..len]
+        } else if !self.term.contains(&0) && self.term.len() + 10 <= stack.len() {
+            let n = self.term.len();
+            stack[..n].copy_from_slice(&self.term);
+            stack[n] = 0;
+            let len = n + 1 + encode_uint_preserving_sort(u64::from(desired), &mut stack[n + 1..]);
+            &stack[..len]
+        } else {
+            heap = make_key(&self.term, Some(desired));
+            &heap
+        };
+        let _ = self.cursor.seek(seek_key)?;
+        let parsed = if self.cursor.after_end() {
             None
         } else {
-            Some(self.cursor.key()?)
-        };
-        let parsed = match key {
-            Some(k) => parse_key(k)?,
-            None => None,
+            parse_key_cow(self.cursor.key()?)?
         };
         let Some((term, did)) = parsed else {
             self.at_end = true;
             self.is_last_chunk = true;
             return Ok(());
         };
-        if term != self.term {
+        if term.as_ref() != self.term.as_slice() {
             self.at_end = true;
             self.is_last_chunk = true;
             return Ok(());
@@ -276,23 +299,13 @@ impl<'a> PostList<'a> {
         self.tag = self.cursor.tag()?;
         self.pos = 0;
         match did {
-            None => {
-                let mut r = Reader {
-                    data: &self.tag,
-                    pos: 0,
-                };
-                let _tf = r.uint()?;
-                let _cf = r.uint()?;
-                self.did = r
-                    .u32()?
-                    .checked_add(1)
-                    .ok_or_else(|| Error::corrupt("docid overflow"))?;
-                self.pos = r.pos;
+            None => self.read_first_chunk_header()?,
+            Some(d) => {
+                self.did = d;
+                self.first_did_in_chunk = d;
+                self.read_chunk_header()?;
             }
-            Some(d) => self.did = d,
         }
-        self.first_did_in_chunk = self.did;
-        self.read_chunk_header()?;
         if desired > self.last_did_in_chunk {
             self.next_chunk()?;
         }

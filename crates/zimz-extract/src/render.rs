@@ -68,10 +68,28 @@ fn is_skipped(name: &str) -> bool {
     )
 }
 
-const BLOCK: &[&str] = &[
-    "p", "div", "section", "article", "main", "aside", "header", "footer", "nav", "address",
-    "figure", "center", "fieldset", "details", "body", "html", "hgroup", "form",
-];
+fn is_block(name: &str) -> bool {
+    matches!(
+        name,
+        "p" | "div"
+            | "section"
+            | "article"
+            | "main"
+            | "aside"
+            | "header"
+            | "footer"
+            | "nav"
+            | "address"
+            | "figure"
+            | "center"
+            | "fieldset"
+            | "details"
+            | "body"
+            | "html"
+            | "hgroup"
+            | "form"
+    )
+}
 
 struct Renderer<'o> {
     md: bool,
@@ -84,8 +102,6 @@ struct Renderer<'o> {
     links: Vec<Link>,
     list_stack: Vec<Option<u32>>, // None = bullet, Some(n) = next number
     blockquote_depth: usize,
-    pre_depth: usize,
-    inline_prefix_pending: bool,
     /// Reused by `push_text`.
     scratch: String,
 }
@@ -112,13 +128,15 @@ fn math_tex(el: ElementRef<'_>) -> Option<String> {
         })
 }
 
-fn redundant_math_image(el: ElementRef<'_>) -> bool {
-    static MATH: LazyLock<Selector> = LazyLock::new(|| Selector::parse("math").unwrap());
-    if !el
-        .value()
+fn is_math_fallback_image(el: ElementRef<'_>) -> bool {
+    el.value()
         .classes()
         .any(|c| c.starts_with("mwe-math-fallback-image-"))
-    {
+}
+
+fn redundant_math_image(el: ElementRef<'_>, is_math_fallback: bool) -> bool {
+    static MATH: LazyLock<Selector> = LazyLock::new(|| Selector::parse("math").unwrap());
+    if !is_math_fallback {
         return false;
     }
     el.ancestors()
@@ -189,6 +207,26 @@ fn collapse_whitespace(s: &str) -> String {
     out
 }
 
+/// Like [`collapse_whitespace`] directly over text chunks, avoiding an intermediate `String`.
+fn collapse_text<'a>(chunks: impl Iterator<Item = &'a str>) -> String {
+    let mut out = String::new();
+    let mut pending_space = false;
+    for chunk in chunks {
+        for c in chunk.chars() {
+            if c.is_whitespace() {
+                pending_space = !out.is_empty();
+            } else {
+                if pending_space {
+                    out.push(' ');
+                    pending_space = false;
+                }
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 /// Markdown for a picture the renderer linked without alt text: `![](destination)`.
 const BARE_IMAGE: &str = "![](";
 
@@ -246,24 +284,36 @@ fn push_destination(out: &mut String, s: &str) {
 }
 
 impl Renderer<'_> {
-    /// The `link_prefix` URI of an `<img>` stored in the archive, when image sources are on.
-    fn image_destination(&self, el: ElementRef<'_>) -> Option<String> {
+    /// Write an internal archive destination directly into `self.out` without allocating
+    /// an intermediate path or destination `String`.
+    fn write_internal_destination(&mut self, namespace: u8, path: &str, fragment: Option<&str>) {
+        push_destination(&mut self.out, self.opts.link_prefix.unwrap_or(""));
+        if !self.opts.new_scheme {
+            let mut ns_buf = [0u8; 4];
+            let ns = (namespace as char).encode_utf8(&mut ns_buf);
+            let _ = write!(self.out, "{}/", uri_component(ns));
+        }
+        // percent-encoded: it holds no space
+        let _ = write!(self.out, "{}", uri_component(path));
+        if let Some(f) = fragment {
+            self.out.push('#');
+            let _ = write!(self.out, "{}", uri_component(f));
+        }
+    }
+
+    /// Resolve an `<img>` stored in the archive when image sources are on.
+    fn image_target(&self, el: ElementRef<'_>, is_math_fallback: bool) -> Option<(u8, String)> {
         // A formula's picture adds nothing to its TeX alt text.
-        let math = el
-            .value()
-            .classes()
-            .any(|c| c.starts_with("mwe-math-fallback-image-"));
-        if !self.opts.image_sources || math {
+        if !self.opts.image_sources || is_math_fallback || self.opts.link_prefix.is_none() {
             return None;
         }
-        let prefix = self.opts.link_prefix?;
         let src = attr(&el, "src")?;
-        let target = resolve_href(self.opts.base_namespace, self.opts.base_path, src)?;
-        let path = target.user_path(self.opts.new_scheme)?;
-        let mut dest = String::with_capacity(prefix.len() + path.len());
-        push_destination(&mut dest, prefix);
-        let _ = write!(dest, "{}", uri_component(&path));
-        Some(dest)
+        match resolve_href(self.opts.base_namespace, self.opts.base_path, src)? {
+            LinkTarget::Internal {
+                namespace, path, ..
+            } => Some((namespace, path)),
+            _ => None,
+        }
     }
 
     fn at_line_start(&self) -> bool {
@@ -300,10 +350,6 @@ impl Renderer<'_> {
     }
 
     fn push_text(&mut self, text: &str) {
-        if self.pre_depth > 0 {
-            self.out.push_str(text);
-            return;
-        }
         // a scratch buffer kept between calls: most text nodes are short and numerous
         let mut collapsed = std::mem::take(&mut self.scratch);
         collapsed.clear();
@@ -357,8 +403,7 @@ impl Renderer<'_> {
 
     /// Whitespace-collapsed plain text of an element.
     fn plain_text(el: ElementRef<'_>) -> String {
-        let all = el.text().collect::<String>();
-        collapse_whitespace(&all)
+        collapse_text(el.text())
     }
 
     fn inline_wrap(&mut self, el: ElementRef<'_>, open: &str, close: &str) {
@@ -427,11 +472,7 @@ impl Renderer<'_> {
                     });
                 }
             }
-            "br" => {
-                if self.pre_depth == 0 {
-                    self.out.push('\n');
-                }
-            }
+            "br" => self.out.push('\n'),
             "hr" => {
                 self.ensure_blank_line();
                 if self.md {
@@ -554,16 +595,17 @@ impl Renderer<'_> {
             "table" => self.render_table(el),
             "img" => {
                 let alt = attr(&el, "alt").map_or("", str::trim);
+                let is_math_fallback = is_math_fallback_image(el);
                 // Plain text has no destinations; Markdown links the pictures it can.
-                let dest = if self.md {
-                    self.image_destination(el)
+                let target = if self.md {
+                    self.image_target(el, is_math_fallback)
                 } else {
                     None
                 };
                 // A picture without alt text is still worth a link when it can be
                 // fetched: captions and surrounding text rarely say what it shows.
-                let linkable = dest.is_some() && !is_icon(el);
-                if (alt.is_empty() && !linkable) || redundant_math_image(el) {
+                let linkable = target.is_some() && !is_icon(el);
+                if (alt.is_empty() && !linkable) || redundant_math_image(el, is_math_fallback) {
                     return;
                 }
                 self.start_line();
@@ -571,9 +613,9 @@ impl Renderer<'_> {
                     self.out.push_str("![");
                     self.out.push_str(alt);
                     self.out.push(']');
-                    if let Some(dest) = dest {
+                    if let Some((namespace, path)) = target {
                         self.out.push('(');
-                        self.out.push_str(&dest);
+                        self.write_internal_destination(namespace, &path, None);
                         self.out.push(')');
                     }
                 } else {
@@ -606,18 +648,16 @@ impl Renderer<'_> {
                         self.out.push_str(&inner);
                         self.out.push_str("](");
                         match t {
-                            LinkTarget::Internal { fragment, .. } => {
-                                let p = t.user_path(self.opts.new_scheme).unwrap_or_default();
-                                push_destination(
-                                    &mut self.out,
-                                    self.opts.link_prefix.unwrap_or(""),
+                            LinkTarget::Internal {
+                                namespace,
+                                path,
+                                fragment,
+                            } => {
+                                self.write_internal_destination(
+                                    *namespace,
+                                    path,
+                                    fragment.as_deref(),
                                 );
-                                // percent-encoded: it holds no space
-                                let _ = write!(self.out, "{}", uri_component(&p));
-                                if let Some(f) = fragment {
-                                    self.out.push('#');
-                                    let _ = write!(self.out, "{}", uri_component(f));
-                                }
                             }
                             LinkTarget::External(u) => push_destination(&mut self.out, u),
                             LinkTarget::Anchor(f) => {
@@ -641,13 +681,7 @@ impl Renderer<'_> {
             "strong" | "b" => self.inline_wrap(el, "**", "**"),
             "em" | "i" | "cite" | "dfn" | "var" => self.inline_wrap(el, "*", "*"),
             "s" | "del" | "strike" => self.inline_wrap(el, "~~", "~~"),
-            "code" | "kbd" | "samp" | "tt" => {
-                if self.pre_depth > 0 {
-                    self.render_children(el);
-                } else {
-                    self.inline_wrap(el, "`", "`");
-                }
-            }
+            "code" | "kbd" | "samp" | "tt" => self.inline_wrap(el, "`", "`"),
             "math" => {
                 if let Some(t) = math_tex(el) {
                     let t = t.trim();
@@ -699,7 +733,7 @@ impl Renderer<'_> {
                 // stray table parts outside a table: render inline
                 self.render_children(el);
             }
-            n if BLOCK.contains(&n) => {
+            n if is_block(n) => {
                 self.ensure_blank_line();
                 self.render_children(el);
                 self.ensure_blank_line();
@@ -865,11 +899,8 @@ fn render_with(
         links: Vec::new(),
         list_stack: Vec::new(),
         blockquote_depth: 0,
-        pre_depth: 0,
-        inline_prefix_pending: false,
         scratch: String::new(),
     };
-    let _ = r.inline_prefix_pending;
     r.render_element(root);
     let raw = r.out;
     // collapse runs of blank lines and trailing whitespace per line
@@ -951,37 +982,46 @@ static SELECTORS: LazyLock<RwLock<HashMap<String, Option<Arc<Selector>>>>> =
 /// Separates the members of a selector list in a cache key; no selector holds it.
 const LIST_SEPARATOR: &str = "\u{1f}";
 
-fn cached_selector(key: String, build: impl FnOnce() -> Option<Selector>) -> Option<Arc<Selector>> {
-    if let Some(found) = SELECTORS.read().ok().and_then(|m| m.get(&key).cloned()) {
+fn cached_selector(key: &str, build: impl FnOnce() -> Option<Selector>) -> Option<Arc<Selector>> {
+    if let Some(found) = SELECTORS.read().ok().and_then(|m| m.get(key).cloned()) {
         return found;
     }
     let built = build().map(Arc::new);
     if let Ok(mut m) = SELECTORS.write() {
-        m.insert(key, built.clone());
+        m.insert(key.to_owned(), built.clone());
     }
     built
 }
 
 /// One selector, parsed once; `None` when it is not valid CSS.
 fn parsed(sel: &str) -> Option<Arc<Selector>> {
-    cached_selector(sel.to_string(), || Selector::parse(sel).ok())
+    cached_selector(sel, || Selector::parse(sel).ok())
+}
+
+/// Compile the union of the valid selectors of `list` (as `a, b, c`).
+pub(crate) fn compile_union(list: &[&str]) -> Option<Selector> {
+    if list.is_empty() {
+        return None;
+    }
+    let valid: Vec<&str> = list
+        .iter()
+        .copied()
+        .filter(|s| Selector::parse(s).is_ok())
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    Selector::parse(&valid.join(", ")).ok()
 }
 
 /// The union of the selectors of `list` that parse (as `a, b, c`), parsed once, so that
 /// matching them is one walk of the document instead of one per selector.
 fn parsed_union(list: &[&str]) -> Option<Arc<Selector>> {
+    if list.is_empty() {
+        return None;
+    }
     let key = list.join(LIST_SEPARATOR);
-    cached_selector(key, || {
-        let valid: Vec<&str> = list
-            .iter()
-            .copied()
-            .filter(|s| Selector::parse(s).is_ok())
-            .collect();
-        if valid.is_empty() {
-            return None;
-        }
-        Selector::parse(&valid.join(", ")).ok()
-    })
+    cached_selector(&key, || compile_union(list))
 }
 
 /// A selector the renderer itself uses, parsed on first use.
@@ -1000,19 +1040,25 @@ builtin_selector!(caption_selector, "caption");
 builtin_selector!(body_selector, "body");
 builtin_selector!(title_selector, "title");
 
-/// Parse HTML, remove `prune` selectors, and pick the first matching `content` selector.
-pub fn prepare(html: &str, content: &[&str], prune: &[&str]) -> Html {
+/// Parse HTML and detach every element matching `prune`.
+pub(crate) fn prepare_with_selector(html: &str, prune: Option<&Selector>) -> Html {
     let mut doc = Html::parse_document(html);
-    if let Some(union) = parsed_union(prune) {
-        let to_remove: Vec<_> = doc.select(&union).map(|e| e.id()).collect();
+    if let Some(union) = prune {
+        let to_remove: Vec<_> = doc.select(union).map(|e| e.id()).collect();
         for id in to_remove {
             if let Some(mut node) = doc.tree.get_mut(id) {
                 node.detach();
             }
         }
     }
-    let _ = content;
     doc
+}
+
+/// Parse HTML, remove `prune` selectors, and pick the first matching `content` selector.
+pub fn prepare(html: &str, content: &[&str], prune: &[&str]) -> Html {
+    let _ = content;
+    let union = parsed_union(prune);
+    prepare_with_selector(html, union.as_deref())
 }
 
 /// The element to render: first selector that matches, else `<body>`, else the root.
@@ -1032,11 +1078,6 @@ pub fn content_root<'a>(doc: &'a Html, content: &[&str]) -> ElementRef<'a> {
 
 /// `<title>` text, if any.
 pub fn html_title(doc: &Html) -> Option<String> {
-    let t = doc
-        .select(title_selector())
-        .next()?
-        .text()
-        .collect::<String>();
-    let t = collapse_whitespace(&t);
+    let t = collapse_text(doc.select(title_selector()).next()?.text());
     (!t.is_empty()).then_some(t)
 }

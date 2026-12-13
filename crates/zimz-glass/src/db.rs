@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use crate::pack::{Reader, push_uint, push_uint_preserving_sort};
-use crate::postlist::{PostList, make_key, parse_key};
+use crate::postlist::{PostList, first_chunk_key, parse_key_cow};
 use crate::table::{Cursor, MAX_KEY_LEN};
 use crate::version::{TableKind, VersionBlock};
 use crate::{Error, Result};
@@ -257,19 +257,25 @@ impl<'a> GlassDb<'a> {
         }
         impl Eq for Worst {}
 
+        if k == 0 {
+            return Ok(Vec::new());
+        }
         let mut heap: BinaryHeap<Worst> = BinaryHeap::new();
         let mut seen = 0usize;
-        for entry in self.terms(prefix) {
-            let entry = entry?;
+        let mut iter = self.terms(prefix);
+        while let Some(entry) = iter.step_borrowed()? {
             seen += 1;
             if heap.len() < k {
-                heap.push(Worst(entry));
-            } else if heap
-                .peek()
-                .is_some_and(|worst| rank(&entry, &worst.0) == Ordering::Less)
+                heap.push(Worst(entry.into_owned()));
+            } else if let Some(mut worst) = heap.peek_mut()
+                && rank_parts(
+                    entry.term_freq,
+                    &entry.term,
+                    worst.0.term_freq,
+                    &worst.0.term,
+                ) == Ordering::Less
             {
-                heap.pop();
-                heap.push(Worst(entry));
+                *worst = Worst(entry.into_owned());
             }
         }
         let mut out: Vec<TermEntry> = heap.into_iter().map(|w| w.0).collect();
@@ -284,9 +290,11 @@ impl<'a> GlassDb<'a> {
 
 /// Most frequent first, then byte order.
 fn rank(a: &TermEntry, b: &TermEntry) -> Ordering {
-    b.term_freq
-        .cmp(&a.term_freq)
-        .then_with(|| a.term.cmp(&b.term))
+    rank_parts(a.term_freq, &a.term, b.term_freq, &b.term)
+}
+
+fn rank_parts(a_tf: u32, a_term: &[u8], b_tf: u32, b_term: &[u8]) -> Ordering {
+    b_tf.cmp(&a_tf).then_with(|| a_term.cmp(b_term))
 }
 
 /// Reads the values of one slot for many documents. Value chunks hold the values of a
@@ -464,7 +472,23 @@ pub struct TermIter<'a> {
     state: IterState,
 }
 
-impl TermIter<'_> {
+struct BorrowedTerm<'a> {
+    term: Cow<'a, [u8]>,
+    term_freq: u32,
+    coll_freq: u64,
+}
+
+impl BorrowedTerm<'_> {
+    fn into_owned(self) -> TermEntry {
+        TermEntry {
+            term: self.term.into_owned(),
+            term_freq: self.term_freq,
+            coll_freq: self.coll_freq,
+        }
+    }
+}
+
+impl<'a> TermIter<'a> {
     /// The cursor is on the entry after a term's first chunk. When that is one of the
     /// term's own continuation chunks (`term`, a NUL, then a docid), jump straight to
     /// the first entry after all of them instead of stepping over each chunk, which for
@@ -484,19 +508,21 @@ impl TermIter<'_> {
         if !continuation {
             return Ok(true);
         }
-        let mut bound = Vec::with_capacity(term.len() + 2);
-        bound.extend_from_slice(term);
-        bound.extend_from_slice(&[0, 0xff]);
+        let mut bound = [0u8; MAX_KEY_LEN];
+        bound[..term.len()].copy_from_slice(term);
+        bound[term.len()] = 0;
+        bound[term.len() + 1] = 0xff;
+        let bound = &bound[..term.len() + 2];
         // the last entry at or below the bound is a continuation chunk (or the bound
         // itself, a term that starts with this one and a NUL); step off it unless exact
-        if self.cursor.seek(&bound)? {
+        if self.cursor.seek(bound)? {
             Ok(true)
         } else {
             self.cursor.next_entry()
         }
     }
 
-    fn step(&mut self) -> Result<Option<TermEntry>> {
+    fn step_borrowed(&mut self) -> Result<Option<BorrowedTerm<'a>>> {
         loop {
             match self.state {
                 IterState::Done => return Ok(None),
@@ -504,17 +530,17 @@ impl TermIter<'_> {
                     self.state = IterState::Positioned;
                     // any term key is > "\0\xff…" (special keys start with \0); a prefix
                     // key sorts before every key that extends it
-                    let start = if self.prefix.is_empty() {
-                        b"\x00\xff".to_vec()
+                    let start: Cow<'_, [u8]> = if self.prefix.is_empty() {
+                        Cow::Borrowed(b"\x00\xff")
                     } else {
-                        make_key(&self.prefix, None)
+                        first_chunk_key(&self.prefix)
                     };
                     self.cursor.find_entry(&start)?;
                     if self.cursor.after_end() {
                         self.state = IterState::Done;
                         return Ok(None);
                     }
-                    if self.cursor.key()? < start.as_slice() && !self.cursor.next_entry()? {
+                    if self.cursor.key()? < start.as_ref() && !self.cursor.next_entry()? {
                         self.state = IterState::Done;
                         return Ok(None);
                     }
@@ -525,7 +551,7 @@ impl TermIter<'_> {
                         return Ok(None);
                     }
                     let key = self.cursor.key()?;
-                    match parse_key(key)? {
+                    match parse_key_cow(key)? {
                         Some((term, None)) if !term.is_empty() => {
                             if !term.starts_with(&self.prefix) {
                                 self.state = IterState::Done;
@@ -538,7 +564,7 @@ impl TermIter<'_> {
                             if !self.cursor.next_entry()? || !self.skip_continuations(&term)? {
                                 self.state = IterState::Done;
                             }
-                            return Ok(Some(TermEntry {
+                            return Ok(Some(BorrowedTerm {
                                 term,
                                 term_freq,
                                 coll_freq,
@@ -555,6 +581,10 @@ impl TermIter<'_> {
                 }
             }
         }
+    }
+
+    fn step(&mut self) -> Result<Option<TermEntry>> {
+        Ok(self.step_borrowed()?.map(BorrowedTerm::into_owned))
     }
 }
 

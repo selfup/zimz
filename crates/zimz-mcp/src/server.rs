@@ -138,31 +138,19 @@ fn respond<T: Serialize>(
     result: Result<T, String>,
     text: impl FnOnce(&T) -> String,
 ) -> Result<CallToolResult, McpError> {
-    match result {
-        Ok(v) => {
-            let rendered = text(&v);
-            let value = serde_json::to_value(&v)
-                .map_err(|e| McpError::internal_error(format!("serialising result: {e}"), None))?;
-            let mut r = CallToolResult::structured(value);
-            r.content = vec![ContentBlock::text(rendered)];
-            Ok(r)
-        }
-        Err(msg) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-            "error: {msg}"
-        ))])),
-    }
+    respond_with(result, text, |v| v)
 }
 
-/// Like [`respond`], with the structured content slimmed to `dto(&result)`.
+/// Like [`respond`], with the structured content slimmed to `dto(result)`.
 fn respond_with<T, D: Serialize>(
     result: Result<T, String>,
     text: impl FnOnce(&T) -> String,
-    dto: impl FnOnce(&T) -> D,
+    dto: impl FnOnce(T) -> D,
 ) -> Result<CallToolResult, McpError> {
     match result {
         Ok(v) => {
             let rendered = text(&v);
-            let value = serde_json::to_value(dto(&v))
+            let value = serde_json::to_value(dto(v))
                 .map_err(|e| McpError::internal_error(format!("serialising result: {e}"), None))?;
             let mut r = CallToolResult::structured(value);
             r.content = vec![ContentBlock::text(rendered)];
@@ -459,7 +447,7 @@ impl ZimServer {
                 .collect::<Vec<_>>()
         });
         with_links(
-            respond_with(r, render::search, |r| dto::SearchOut::from(r)),
+            respond_with(r, render::search, dto::SearchOut::from),
             links.unwrap_or_default(),
         )
     }
@@ -479,7 +467,7 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.read_article(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::article, |r| dto::ArticleOut::from(r))
+        respond_with(r, render::article, dto::ArticleOut::from)
     }
 
     #[tool(
@@ -496,7 +484,7 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.find_in_article(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::find, |r| dto::FindOut::from(r))
+        respond_with(r, render::find, dto::FindOut::from)
     }
 
     #[tool(
@@ -513,7 +501,7 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.outline(&p.archive, &p.path).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::outline, |r| dto::OutlineOut::from(r))
+        respond_with(r, render::outline, dto::OutlineOut::from)
     }
 
     #[tool(
@@ -559,7 +547,7 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.suggest(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::suggest, |r| dto::SuggestOut::from(r))
+        respond_with(r, render::suggest, dto::SuggestOut::from)
     }
 
     #[tool(
@@ -584,7 +572,7 @@ impl ZimServer {
                 .collect::<Vec<_>>()
         });
         with_links(
-            respond_with(r, render::context, |r| dto::ContextOut::from(r)),
+            respond_with(r, render::context, dto::ContextOut::from),
             links.unwrap_or_default(),
         )
     }
@@ -603,7 +591,7 @@ impl ZimServer {
         let r = self
             .blocking(move |lib| lib.links(&req).map_err(|e| guide(lib, &e)))
             .await?;
-        respond_with(r, render::links, |r| dto::LinksOut::from(r))
+        respond_with(r, render::links, dto::LinksOut::from)
     }
 
     #[tool(

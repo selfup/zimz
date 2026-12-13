@@ -9,6 +9,8 @@ use crate::{Error, Result};
 pub const MAGIC: &[u8; 14] = b"\x0f\x0dXapian Glass";
 /// `DATE_TO_VERSION(2016, 3, 14)`: the only glass format version ever released.
 pub const FORMAT_VERSION: u16 = 0x046e;
+/// Maximum B-tree height accepted in [`RootInfo::parse`].
+pub(crate) const MAX_TREE_LEVELS: usize = 10;
 
 /// Table order in the version block and in `Glass::table_type`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +44,7 @@ impl RootInfo {
         let compress_min = r.u32()?;
         let _freelist = r.string()?;
         let level = val >> 2;
-        if level >= 10 {
+        if level >= MAX_TREE_LEVELS as u64 {
             return Err(Error::corrupt("impossibly deep B-tree"));
         }
         let root_is_fake = val & 1 != 0;

@@ -310,8 +310,10 @@ fn eval_or(
             heap.push(std::cmp::Reverse((l.pl.docid(), i)));
         }
     }
+    let mut members: Vec<usize> = Vec::with_capacity(lists.len());
     while let Some(std::cmp::Reverse((did, first))) = heap.pop() {
-        let mut members = vec![first];
+        members.clear();
+        members.push(first);
         while let Some(std::cmp::Reverse((d, i))) = heap.peek().copied() {
             if d != did {
                 break;
@@ -390,8 +392,8 @@ fn eval_or_top(
         }
     }
     let mut members: Vec<usize> = Vec::new();
-    // wdf of the current candidate in each list that has it
-    let mut wdfs: Vec<Option<u32>> = vec![None; n];
+    // score part of the current candidate in each list that has it
+    let mut parts: Vec<Option<f64>> = vec![None; n];
     let mut skipped = false;
     while let Some(Reverse((did, first))) = heap.pop() {
         if !essential[first] {
@@ -424,9 +426,9 @@ fn eval_or_top(
                 0
             };
             for &i in &members {
-                let wdf = lists[i].pl.wdf();
-                wdfs[i] = Some(wdf);
-                weight_so_far += doc_part(lists[i].weight, wdf, len, len_factor);
+                let part = doc_part(lists[i].weight, lists[i].pl.wdf(), len, len_factor);
+                parts[i] = Some(part);
+                weight_so_far += part;
             }
             // the other lists, the ones that can add most first
             for t in (0..non_essential).rev() {
@@ -436,25 +438,23 @@ fn eval_or_top(
                 }
                 let i = order[t];
                 let l = &mut lists[i];
-                if !l.pl.at_end() && l.pl.skip_to(did)? && l.pl.docid() == did {
-                    let wdf = l.pl.wdf();
-                    wdfs[i] = Some(wdf);
-                    weight_so_far += doc_part(l.weight, wdf, len, len_factor);
+                if l.pl.jump_to(did)? {
+                    let part = doc_part(l.weight, l.pl.wdf(), len, len_factor);
+                    parts[i] = Some(part);
+                    weight_so_far += part;
                 }
             }
             if live {
                 // add the parts in list order, as `eval_or` does
                 let mut weight = 0.0;
                 let mut matched = 0u32;
-                for (i, wdf) in wdfs.iter().enumerate() {
-                    if let &Some(wdf) = wdf {
-                        weight += doc_part(lists[i].weight, wdf, len, len_factor);
-                        matched += 1;
-                    }
+                for part in parts.iter().flatten() {
+                    weight += *part;
+                    matched += 1;
                 }
                 out.record(did, weight, matched);
             }
-            wdfs.fill(None);
+            parts.fill(None);
         }
         skipped |= !live;
         for &i in &members {
