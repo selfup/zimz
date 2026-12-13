@@ -17,29 +17,39 @@ pub struct Snippet {
 struct Word {
     start: usize,
     end: usize,
+    /// Characters of the text before `start` and before `end`, so the width in characters
+    /// of any run of words is a subtraction.
+    char_start: usize,
+    char_end: usize,
     term: Option<usize>,
 }
 
 fn words(text: &str, term_index: &impl Fn(&str) -> Option<usize>) -> Vec<Word> {
     let mut out = Vec::new();
-    let mut start = None;
+    let mut start: Option<(usize, usize)> = None; // (byte, char) where the word began
+    let mut chars = 0usize;
     for (i, c) in text.char_indices() {
         if c.is_alphanumeric() || c == '_' || c == '\'' {
             if start.is_none() {
-                start = Some(i);
+                start = Some((i, chars));
             }
-        } else if let Some(s) = start.take() {
+        } else if let Some((s, char_start)) = start.take() {
             out.push(Word {
                 start: s,
                 end: i,
+                char_start,
+                char_end: chars,
                 term: term_index(&text[s..i]),
             });
         }
+        chars += 1;
     }
-    if let Some(s) = start {
+    if let Some((s, char_start)) = start {
         out.push(Word {
             start: s,
             end: text.len(),
+            char_start,
+            char_end: chars,
             term: term_index(&text[s..]),
         });
     }
@@ -47,11 +57,20 @@ fn words(text: &str, term_index: &impl Fn(&str) -> Option<usize>) -> Vec<Word> {
 }
 
 /// `(first word, last word, (distinct terms, total matches))` of the best window.
-fn best_window(
-    text: &str,
+fn best_window(ws: &[Word], max_chars: usize, mark_cost: usize) -> (usize, usize, (usize, usize)) {
+    best_window_by(ws, max_chars, mark_cost, |lo, hi| {
+        ws[hi].char_end - ws[lo].char_start
+    })
+}
+
+/// [`best_window`] with `width(lo, hi)`, the characters from the start of word `lo` to the
+/// end of word `hi`, supplied by the caller (so a test can check the fast one against
+/// counting the characters).
+fn best_window_by(
     ws: &[Word],
     max_chars: usize,
     mark_cost: usize,
+    width: impl Fn(usize, usize) -> usize,
 ) -> (usize, usize, (usize, usize)) {
     // prefix[i] = matched words among ws[..i]; highlight markers cost `mark_cost` each
     let mut prefix = Vec::with_capacity(ws.len() + 1);
@@ -60,8 +79,7 @@ fn best_window(
         prefix.push(prefix.last().copied().unwrap_or(0) + usize::from(w.term.is_some()));
     }
     let fits = |lo: usize, hi: usize| {
-        text[ws[lo].start..ws[hi].end].chars().count() + (prefix[hi + 1] - prefix[lo]) * mark_cost
-            <= max_chars
+        width(lo, hi) + (prefix[hi + 1] - prefix[lo]) * mark_cost <= max_chars
     };
     // sliding window over words: [lo, hi] fits in max_chars
     let (mut best_lo, mut best_hi, mut best_score) = (0usize, 0usize, (0usize, 0usize));
@@ -179,7 +197,7 @@ pub fn best_snippet_with(
     let mark_cost = highlight.map_or(0, |(o, c)| o.chars().count() + c.chars().count());
     // reserve room for the ellipses so the result never exceeds `max_chars`
     let budget = max_chars.saturating_sub(2).max(1);
-    let (best_lo, best_hi, best_score) = best_window(text, &ws, budget, mark_cost);
+    let (best_lo, best_hi, best_score) = best_window(&ws, budget, mark_cost);
     // Keep the boundary tokens whole: "(word" and "word)." stay attached.
     let start = text[..ws[best_lo].start]
         .rfind(char::is_whitespace)
@@ -270,6 +288,64 @@ mod tests {
             best_snippet("!!! ...", idx(&["a"]), 10, None).text,
             "!!! ..."
         );
+    }
+
+    /// The width of a window is a subtraction of precomputed character counts; it picks
+    /// the same window as counting the characters of the text each time, on texts with
+    /// multi-byte characters, punctuation runs and every window size.
+    #[test]
+    fn precomputed_widths_pick_the_windows_counting_picks() {
+        let alphabet: Vec<&str> = vec![
+            "fox",
+            "dog",
+            "über",
+            "naïve",
+            "日本語",
+            "a",
+            "it's",
+            "x_y",
+            "—",
+            ",",
+            ". ",
+            "  ",
+            "\n",
+            "😀",
+            "the",
+            "cat",
+        ];
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let terms = ["fox", "dog", "über", "日本語", "cat"];
+        for case in 0..400 {
+            let len = 1 + next(120);
+            let mut text = String::new();
+            for _ in 0..len {
+                text.push_str(alphabet[next(alphabet.len())]);
+                if next(3) > 0 {
+                    text.push(' ');
+                }
+            }
+            let ws = words(&text, &idx(&terms));
+            if ws.is_empty() {
+                continue;
+            }
+            for max_chars in [1, 3, 8, 20, 47, 120, 1000] {
+                for mark_cost in [0, 4] {
+                    let counted =
+                        |lo: usize, hi: usize| text[ws[lo].start..ws[hi].end].chars().count();
+                    assert_eq!(
+                        best_window(&ws, max_chars, mark_cost),
+                        best_window_by(&ws, max_chars, mark_cost, counted),
+                        "case {case}, max_chars {max_chars}, mark_cost {mark_cost}: {text:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

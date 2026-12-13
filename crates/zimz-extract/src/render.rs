@@ -3,8 +3,9 @@
 
 //! DOM → Markdown or plain text, recording headings and links on the way.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, RwLock};
 
 use scraper::node::Node;
 use scraper::{ElementRef, Html, Selector};
@@ -31,11 +32,38 @@ pub struct Rendered {
     pub links: Vec<Link>,
 }
 
-const SKIP: &[&str] = &[
-    "script", "style", "noscript", "template", "head", "title", "link", "meta", "iframe", "object",
-    "embed", "svg", "canvas", "button", "input", "select", "textarea", "audio", "video", "source",
-    "track", "map", "area", "dialog", "menu",
-];
+/// Elements that carry no readable content. A `match` on the name compiles to a few
+/// comparisons; this runs for every element of every document.
+fn is_skipped(name: &str) -> bool {
+    matches!(
+        name,
+        "script"
+            | "style"
+            | "noscript"
+            | "template"
+            | "head"
+            | "title"
+            | "link"
+            | "meta"
+            | "iframe"
+            | "object"
+            | "embed"
+            | "svg"
+            | "canvas"
+            | "button"
+            | "input"
+            | "select"
+            | "textarea"
+            | "audio"
+            | "video"
+            | "source"
+            | "track"
+            | "map"
+            | "area"
+            | "dialog"
+            | "menu"
+    )
+}
 
 const BLOCK: &[&str] = &[
     "p", "div", "section", "article", "main", "aside", "header", "footer", "nav", "address",
@@ -44,6 +72,9 @@ const BLOCK: &[&str] = &[
 
 struct Renderer<'o> {
     md: bool,
+    /// Record headings and links. The plain-text pass of a document does not: only the
+    /// Markdown pass's sections and links are kept.
+    record: bool,
     opts: &'o RenderOptions<'o>,
     out: String,
     sections: Vec<Section>,
@@ -52,6 +83,8 @@ struct Renderer<'o> {
     blockquote_depth: usize,
     pre_depth: usize,
     inline_prefix_pending: bool,
+    /// Reused by `push_text`.
+    scratch: String,
 }
 
 fn attr<'a>(el: &ElementRef<'a>, name: &str) -> Option<&'a str> {
@@ -93,41 +126,74 @@ fn redundant_math_image(el: ElementRef<'_>) -> bool {
                 let hidden = std::iter::once(math)
                     .chain(math.ancestors().filter_map(ElementRef::wrap))
                     .take_while(|el| *el != wrapper)
-                    .any(|el| attr(&el, "hidden").is_some() || SKIP.contains(&el.value().name()));
+                    .any(|el| attr(&el, "hidden").is_some() || is_skipped(el.value().name()));
                 !hidden && math_tex(math).is_some()
             })
         })
 }
 
-const BLOCKISH: &[&str] = &[
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "p",
-    "div",
-    "section",
-    "article",
-    "ul",
-    "ol",
-    "li",
-    "table",
-    "pre",
-    "blockquote",
-    "dl",
-    "hr",
-    "figure",
-    "details",
-];
+fn is_blockish(name: &str) -> bool {
+    matches!(
+        name,
+        "h1" | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "p"
+            | "div"
+            | "section"
+            | "article"
+            | "ul"
+            | "ol"
+            | "li"
+            | "table"
+            | "pre"
+            | "blockquote"
+            | "dl"
+            | "hr"
+            | "figure"
+            | "details"
+    )
+}
 
 /// Inline wrappers (`<a>`, `<b>`, `<summary>`, …) around block content are rendered as
 /// plain containers so headings and lists inside them keep their structure.
 fn contains_block(el: ElementRef<'_>) -> bool {
     el.descendants()
         .filter_map(ElementRef::wrap)
-        .any(|d| BLOCKISH.contains(&d.value().name()))
+        .any(|d| is_blockish(d.value().name()))
+}
+
+/// `s.trim()` without a second allocation.
+fn trim_in_place(s: &mut String) {
+    s.truncate(s.trim_end().len());
+    let lead = s.len() - s.trim_start().len();
+    if lead > 0 {
+        s.drain(..lead);
+    }
+}
+
+/// The words of `s` joined by single spaces.
+fn collapse_whitespace(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for word in s.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// Append `s`, writing spaces as `%20` (Markdown link destinations cannot hold them).
+fn push_destination(out: &mut String, s: &str) {
+    for (i, part) in s.split(' ').enumerate() {
+        if i > 0 {
+            out.push_str("%20");
+        }
+        out.push_str(part);
+    }
 }
 
 impl Renderer<'_> {
@@ -158,8 +224,9 @@ impl Renderer<'_> {
 
     fn start_line(&mut self) {
         if self.at_line_start() {
-            let p = self.line_prefix();
-            self.out.push_str(&p);
+            for _ in 0..self.blockquote_depth {
+                self.out.push_str("> ");
+            }
         }
     }
 
@@ -168,7 +235,9 @@ impl Renderer<'_> {
             self.out.push_str(text);
             return;
         }
-        let mut collapsed = String::with_capacity(text.len());
+        // a scratch buffer kept between calls: most text nodes are short and numerous
+        let mut collapsed = std::mem::take(&mut self.scratch);
+        collapsed.clear();
         let mut last_space = self.at_line_start() || self.out.ends_with(' ');
         for c in text.chars() {
             if c.is_whitespace() {
@@ -181,15 +250,15 @@ impl Renderer<'_> {
                 last_space = false;
             }
         }
-        if collapsed.is_empty() || (self.at_line_start() && collapsed == " ") {
-            return;
+        if !(collapsed.is_empty() || (self.at_line_start() && collapsed == " ")) {
+            if self.at_line_start() {
+                self.start_line();
+                self.out.push_str(collapsed.trim_start());
+            } else {
+                self.out.push_str(&collapsed);
+            }
         }
-        if self.at_line_start() {
-            self.start_line();
-            self.out.push_str(collapsed.trim_start());
-        } else {
-            self.out.push_str(&collapsed);
-        }
+        self.scratch = collapsed;
     }
 
     fn render_children(&mut self, el: ElementRef<'_>) {
@@ -212,17 +281,15 @@ impl Renderer<'_> {
         let depth = std::mem::take(&mut self.blockquote_depth);
         self.render_children(el);
         self.blockquote_depth = depth;
-        let inner = std::mem::replace(&mut self.out, saved);
-        inner.trim().to_string()
+        let mut inner = std::mem::replace(&mut self.out, saved);
+        trim_in_place(&mut inner);
+        inner
     }
 
     /// Whitespace-collapsed plain text of an element.
     fn plain_text(el: ElementRef<'_>) -> String {
-        el.text()
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
+        let all = el.text().collect::<String>();
+        collapse_whitespace(&all)
     }
 
     fn inline_wrap(&mut self, el: ElementRef<'_>, open: &str, close: &str) {
@@ -248,7 +315,7 @@ impl Renderer<'_> {
     #[allow(clippy::too_many_lines)]
     fn render_element(&mut self, el: ElementRef<'_>) {
         let name = el.value().name();
-        if SKIP.contains(&name) || attr(&el, "hidden").is_some() {
+        if is_skipped(name) || attr(&el, "hidden").is_some() {
             return;
         }
         match name {
@@ -272,22 +339,24 @@ impl Renderer<'_> {
                 if !self.md {
                     self.out.push('\n');
                 }
-                self.sections.push(Section {
-                    level,
-                    title,
-                    anchor: attr(&el, "id")
-                        .filter(|id| !id.is_empty())
-                        .or_else(|| {
-                            el.descendants()
-                                .filter_map(ElementRef::wrap)
-                                .find(|e| has_class(e, "mw-headline"))
-                                .and_then(|e| attr(&e, "id"))
-                        })
-                        .unwrap_or_default()
-                        .to_owned(),
-                    start,
-                    end: 0,
-                });
+                if self.record {
+                    self.sections.push(Section {
+                        level,
+                        title,
+                        anchor: attr(&el, "id")
+                            .filter(|id| !id.is_empty())
+                            .or_else(|| {
+                                el.descendants()
+                                    .filter_map(ElementRef::wrap)
+                                    .find(|e| has_class(e, "mw-headline"))
+                                    .and_then(|e| attr(&e, "id"))
+                            })
+                            .unwrap_or_default()
+                            .to_owned(),
+                        start,
+                        end: 0,
+                    });
+                }
             }
             "br" => {
                 if self.pre_depth == 0 {
@@ -308,7 +377,7 @@ impl Renderer<'_> {
                     return;
                 }
                 let lang = el
-                    .select(&Selector::parse("code").unwrap())
+                    .select(code_selector())
                     .next()
                     .and_then(|c| {
                         c.value()
@@ -439,7 +508,9 @@ impl Renderer<'_> {
                 let target = attr(&el, "href")
                     .and_then(|h| resolve_href(self.opts.base_namespace, self.opts.base_path, h));
                 if contains_block(el) {
-                    if let Some(t) = target {
+                    if self.record
+                        && let Some(t) = target
+                    {
                         self.links.push(Link {
                             text: Self::plain_text(el),
                             target: t,
@@ -455,32 +526,36 @@ impl Renderer<'_> {
                 self.start_line();
                 match (&target, self.md) {
                     (Some(t), true) => {
-                        let dest = match t {
-                            LinkTarget::Internal { fragment, .. } => {
-                                let p = t.user_path(self.opts.new_scheme).unwrap_or_default();
-                                let mut d = format!(
-                                    "{}{}",
-                                    self.opts.link_prefix.unwrap_or(""),
-                                    uri_component(&p)
-                                );
-                                if let Some(f) = fragment {
-                                    d.push('#');
-                                    let _ = write!(d, "{}", uri_component(f));
-                                }
-                                d
-                            }
-                            LinkTarget::External(u) => u.clone(),
-                            LinkTarget::Anchor(f) => format!("#{}", uri_component(f)),
-                        };
                         self.out.push('[');
                         self.out.push_str(&inner);
                         self.out.push_str("](");
-                        self.out.push_str(&dest.replace(' ', "%20"));
+                        match t {
+                            LinkTarget::Internal { fragment, .. } => {
+                                let p = t.user_path(self.opts.new_scheme).unwrap_or_default();
+                                push_destination(
+                                    &mut self.out,
+                                    self.opts.link_prefix.unwrap_or(""),
+                                );
+                                // percent-encoded: it holds no space
+                                let _ = write!(self.out, "{}", uri_component(&p));
+                                if let Some(f) = fragment {
+                                    self.out.push('#');
+                                    let _ = write!(self.out, "{}", uri_component(f));
+                                }
+                            }
+                            LinkTarget::External(u) => push_destination(&mut self.out, u),
+                            LinkTarget::Anchor(f) => {
+                                self.out.push('#');
+                                let _ = write!(self.out, "{}", uri_component(f));
+                            }
+                        }
                         self.out.push(')');
                     }
                     _ => self.out.push_str(&inner),
                 }
-                if let Some(t) = target {
+                if self.record
+                    && let Some(t) = target
+                {
                     self.links.push(Link {
                         text: Self::plain_text(el),
                         target: t,
@@ -595,17 +670,12 @@ impl Renderer<'_> {
 
     fn cell_text(&mut self, cell: ElementRef<'_>) -> String {
         let inner = self.capture(cell);
-        inner
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .replace('|', "\\|")
+        collapse_whitespace(&inner).replace('|', "\\|")
     }
 
     fn render_table(&mut self, table: ElementRef<'_>) {
-        let row_sel = Selector::parse("tr").unwrap();
         let rows: Vec<ElementRef<'_>> = table
-            .select(&row_sel)
+            .select(row_selector())
             .filter(|r| {
                 r.ancestors()
                     .filter_map(ElementRef::wrap)
@@ -618,7 +688,7 @@ impl Renderer<'_> {
             return;
         }
         self.ensure_blank_line();
-        if let Some(cap) = table.select(&Selector::parse("caption").unwrap()).next() {
+        if let Some(cap) = table.select(caption_selector()).next() {
             let c = self.capture(cap);
             if !c.is_empty() {
                 self.start_line();
@@ -695,8 +765,24 @@ impl Renderer<'_> {
 
 /// Render `root` (an element) to Markdown (`markdown = true`) or plain text.
 pub fn render(root: ElementRef<'_>, opts: &RenderOptions<'_>, markdown: bool) -> Rendered {
+    render_with(root, opts, markdown, true)
+}
+
+/// Like [`render`] for the plain-text rendering of a document whose sections and links
+/// come from its Markdown: they are not recorded, and the result has none.
+pub fn render_text(root: ElementRef<'_>, opts: &RenderOptions<'_>) -> Rendered {
+    render_with(root, opts, false, false)
+}
+
+fn render_with(
+    root: ElementRef<'_>,
+    opts: &RenderOptions<'_>,
+    markdown: bool,
+    record: bool,
+) -> Rendered {
     let mut r = Renderer {
         md: markdown,
+        record,
         opts,
         out: String::new(),
         sections: Vec::new(),
@@ -705,14 +791,15 @@ pub fn render(root: ElementRef<'_>, opts: &RenderOptions<'_>, markdown: bool) ->
         blockquote_depth: 0,
         pre_depth: 0,
         inline_prefix_pending: false,
+        scratch: String::new(),
     };
     let _ = r.inline_prefix_pending;
     r.render_element(root);
-    let mut output = r.out;
+    let raw = r.out;
     // collapse runs of blank lines and trailing whitespace per line
-    let mut cleaned = String::with_capacity(output.len());
+    let mut cleaned = String::with_capacity(raw.len());
     let mut blank = 0;
-    for line in output.lines() {
+    for line in raw.lines() {
         let line = line.trim_end();
         if line.is_empty() {
             blank += 1;
@@ -725,8 +812,9 @@ pub fn render(root: ElementRef<'_>, opts: &RenderOptions<'_>, markdown: bool) ->
         cleaned.push_str(line);
         cleaned.push('\n');
     }
-    output = cleaned.trim().to_string();
-    output.push('\n');
+    trim_in_place(&mut cleaned);
+    cleaned.push('\n');
+    let output = cleaned;
     // section ranges: re-locate headings in the cleaned output by walking heading lines
     let mut sections = r.sections;
     relocate_sections(&mut sections, &output, markdown);
@@ -743,13 +831,16 @@ pub fn render(root: ElementRef<'_>, opts: &RenderOptions<'_>, markdown: bool) ->
 fn relocate_sections(sections: &mut Vec<Section>, output: &str, markdown: bool) {
     let mut pos = 0usize;
     let mut i = 0usize;
+    let mut needle = String::new();
     while i < sections.len() {
         let s = &sections[i];
-        let needle = if markdown {
-            format!("{} {}\n", "#".repeat(usize::from(s.level)), s.title)
-        } else {
-            format!("{}\n", s.title)
-        };
+        needle.clear();
+        if markdown {
+            needle.extend(std::iter::repeat_n('#', usize::from(s.level)));
+            needle.push(' ');
+        }
+        needle.push_str(&s.title);
+        needle.push('\n');
         let line_start = output[pos..]
             .find(&needle)
             .map(|off| pos + off)
@@ -776,18 +867,72 @@ fn relocate_sections(sections: &mut Vec<Section>, output: &str, markdown: bool) 
     }
 }
 
+/// Parsed selectors, by the text they were parsed from (`None`: it does not parse). Parsing
+/// a CSS selector is far from free and the same few lists are used for every document.
+static SELECTORS: LazyLock<RwLock<HashMap<String, Option<Arc<Selector>>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// Separates the members of a selector list in a cache key; no selector holds it.
+const LIST_SEPARATOR: &str = "\u{1f}";
+
+fn cached_selector(key: String, build: impl FnOnce() -> Option<Selector>) -> Option<Arc<Selector>> {
+    if let Some(found) = SELECTORS.read().ok().and_then(|m| m.get(&key).cloned()) {
+        return found;
+    }
+    let built = build().map(Arc::new);
+    if let Ok(mut m) = SELECTORS.write() {
+        m.insert(key, built.clone());
+    }
+    built
+}
+
+/// One selector, parsed once; `None` when it is not valid CSS.
+fn parsed(sel: &str) -> Option<Arc<Selector>> {
+    cached_selector(sel.to_string(), || Selector::parse(sel).ok())
+}
+
+/// The union of the selectors of `list` that parse (as `a, b, c`), parsed once, so that
+/// matching them is one walk of the document instead of one per selector.
+fn parsed_union(list: &[&str]) -> Option<Arc<Selector>> {
+    let key = list.join(LIST_SEPARATOR);
+    cached_selector(key, || {
+        let valid: Vec<&str> = list
+            .iter()
+            .copied()
+            .filter(|s| Selector::parse(s).is_ok())
+            .collect();
+        if valid.is_empty() {
+            return None;
+        }
+        Selector::parse(&valid.join(", ")).ok()
+    })
+}
+
+/// A selector the renderer itself uses, parsed on first use.
+macro_rules! builtin_selector {
+    ($name:ident, $css:literal) => {
+        fn $name() -> &'static Selector {
+            static SELECTOR: LazyLock<Selector> = LazyLock::new(|| Selector::parse($css).unwrap());
+            &SELECTOR
+        }
+    };
+}
+
+builtin_selector!(code_selector, "code");
+builtin_selector!(row_selector, "tr");
+builtin_selector!(caption_selector, "caption");
+builtin_selector!(body_selector, "body");
+builtin_selector!(title_selector, "title");
+
 /// Parse HTML, remove `prune` selectors, and pick the first matching `content` selector.
 pub fn prepare(html: &str, content: &[&str], prune: &[&str]) -> Html {
     let mut doc = Html::parse_document(html);
-    let mut to_remove = Vec::new();
-    for sel in prune {
-        if let Ok(s) = Selector::parse(sel) {
-            to_remove.extend(doc.select(&s).map(|e| e.id()));
-        }
-    }
-    for id in to_remove {
-        if let Some(mut node) = doc.tree.get_mut(id) {
-            node.detach();
+    if let Some(union) = parsed_union(prune) {
+        let to_remove: Vec<_> = doc.select(&union).map(|e| e.id()).collect();
+        for id in to_remove {
+            if let Some(mut node) = doc.tree.get_mut(id) {
+                node.detach();
+            }
         }
     }
     let _ = content;
@@ -797,15 +942,13 @@ pub fn prepare(html: &str, content: &[&str], prune: &[&str]) -> Html {
 /// The element to render: first selector that matches, else `<body>`, else the root.
 pub fn content_root<'a>(doc: &'a Html, content: &[&str]) -> ElementRef<'a> {
     for sel in content {
-        if let Ok(s) = Selector::parse(sel)
+        if let Some(s) = parsed(sel)
             && let Some(el) = doc.select(&s).next()
         {
             return el;
         }
     }
-    if let Ok(s) = Selector::parse("body")
-        && let Some(el) = doc.select(&s).next()
-    {
+    if let Some(el) = doc.select(body_selector()).next() {
         return el;
     }
     doc.root_element()
@@ -813,8 +956,11 @@ pub fn content_root<'a>(doc: &'a Html, content: &[&str]) -> ElementRef<'a> {
 
 /// `<title>` text, if any.
 pub fn html_title(doc: &Html) -> Option<String> {
-    let s = Selector::parse("title").ok()?;
-    let t = doc.select(&s).next()?.text().collect::<String>();
-    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = doc
+        .select(title_selector())
+        .next()?
+        .text()
+        .collect::<String>();
+    let t = collapse_whitespace(&t);
     (!t.is_empty()).then_some(t)
 }

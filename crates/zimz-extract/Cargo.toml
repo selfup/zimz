@@ -16,7 +16,12 @@ thiserror = { workspace = true }
 zimz-core = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
 zimz-testkit = { workspace = true }
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "extract"
+harness = false

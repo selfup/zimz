@@ -2378,6 +2378,7 @@ dependencies = [
 name = "zimz-extract"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "percent-encoding",
  "scraper",
  "serde_json",

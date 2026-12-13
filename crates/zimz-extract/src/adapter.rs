@@ -12,7 +12,7 @@ use scraper::{ElementRef, Html, Selector, node::Node};
 use zimz_core::{Archive, Dirent};
 
 use crate::document::Document;
-use crate::render::{RenderOptions, content_root, html_title, prepare, render};
+use crate::render::{RenderOptions, content_root, html_title, prepare, render, render_text};
 use crate::vtt;
 use crate::{Error, Result};
 
@@ -236,7 +236,7 @@ pub fn extract_html(
     }
     let root = content_root(&doc, adapter.content_selectors());
     let md = render(root, opts, true);
-    let txt = render(root, opts, false);
+    let txt = render_text(root, opts);
     let title = html_title(&doc)
         .filter(|t| !t.is_empty())
         .or_else(|| md.sections.first().map(|s| s.title.clone()))
@@ -325,7 +325,8 @@ pub fn extract(
     }
 
     if mime.starts_with("text/html") || mime.starts_with("application/xhtml") {
-        let html = String::from_utf8_lossy(&archive.item_data(&entry)?).into_owned();
+        let data = archive.item_data(&entry)?;
+        let html = String::from_utf8_lossy(&data);
         let mut doc = extract_html(&html, adapter, Some(entry.title()), &opts);
         if doc.title.is_empty() {
             doc.title = entry.title().to_string();

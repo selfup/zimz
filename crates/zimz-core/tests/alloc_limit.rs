@@ -102,3 +102,31 @@ fn a_huge_claimed_table_does_not_allocate_before_the_data_arrives() {
         size_stats.max_single
     );
 }
+
+/// An offset table is a claim too: one that promises far more data than follows costs a
+/// bounded reservation (never the claim itself) and is reported as corruption.
+#[cfg(feature = "zstd-c")] // the test compresses its cluster with the C library
+#[test]
+fn a_huge_claimed_payload_reserves_a_bounded_buffer() {
+    // offsets [8, 1 GiB]: two blobs, the first of 1 GiB in a payload of 8 bytes
+    let mut payload = Vec::new();
+    payload.extend_from_slice(&8u32.to_le_bytes());
+    payload.extend_from_slice(&(1u32 << 30).to_le_bytes());
+    let mut cluster = vec![5u8]; // zstd, 4-byte offsets
+    cluster.extend_from_slice(&zstd::bulk::compress(&payload, 1).unwrap());
+    let zim = archive_with_cluster(4, &cluster);
+    let archive =
+        Archive::from_source_with(Box::new(MemorySource::new(zim)), OpenConfig::default()).unwrap();
+    let entry = archive.entry(0).unwrap();
+
+    let (res, stats) = measure(|| archive.item_data(&entry));
+    assert!(
+        matches!(res, Err(Error::Corrupt(_))),
+        "expected Corrupt, got {res:?}"
+    );
+    assert!(
+        stats.max_single <= 64 << 20,
+        "reserved {} bytes on an unproven claim",
+        stats.max_single
+    );
+}
