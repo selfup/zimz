@@ -6,14 +6,9 @@
 //! growth. Numbers go to stderr so `--nocapture` shows them.
 #![allow(clippy::cast_precision_loss)]
 
-use std::path::PathBuf;
 use std::time::Instant;
 
 use zimz_search::{ContextRequest, Library, LibraryConfig, SearchRequest, SuggestRequest};
-
-fn zim_dir() -> Option<PathBuf> {
-    std::env::var_os("ZIMZ_TEST_ZIM_DIR").map(PathBuf::from)
-}
 
 fn rss_bytes() -> u64 {
     let out = std::process::Command::new("ps")
@@ -29,8 +24,7 @@ fn rss_bytes() -> u64 {
 
 #[test]
 fn scan_and_soak_local_library() {
-    let Some(dir) = zim_dir() else {
-        eprintln!("ZIMZ_TEST_ZIM_DIR not set; skipping");
+    let Some(dir) = zimz_testkit::fixtures::local_library() else {
         return;
     };
     let t0 = Instant::now();

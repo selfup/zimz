@@ -77,8 +77,7 @@ fn every_html_entry_of_the_fixture_extracts() {
 #[test]
 #[allow(clippy::cast_precision_loss)]
 fn local_library_samples() {
-    let Some(dir) = std::env::var_os("ZIMZ_TEST_ZIM_DIR").map(PathBuf::from) else {
-        eprintln!("skipping: ZIMZ_TEST_ZIM_DIR not set");
+    let Some(dir) = zimz_testkit::fixtures::local_library() else {
         return;
     };
     let samples: &[(&str, &[&str])] = &[

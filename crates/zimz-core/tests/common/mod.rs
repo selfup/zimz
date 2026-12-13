@@ -26,16 +26,7 @@ pub fn fixtures_dir() -> Option<PathBuf> {
 
 /// The directory named by `ZIMZ_TEST_ZIM_DIR`, if set and present.
 pub fn local_library() -> Option<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("ZIMZ_TEST_ZIM_DIR")?);
-    if dir.is_dir() {
-        Some(dir)
-    } else {
-        eprintln!(
-            "skipping: ZIMZ_TEST_ZIM_DIR={} is not a directory",
-            dir.display()
-        );
-        None
-    }
+    zimz_testkit::fixtures::local_library()
 }
 
 pub fn zim_files(dir: &Path) -> Vec<PathBuf> {
