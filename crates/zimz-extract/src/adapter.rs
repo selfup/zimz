@@ -288,7 +288,7 @@ pub fn extract(
         base_path: &entry.path,
         new_scheme: archive.uses_new_namespace_scheme(),
         link_prefix,
-        image_sources: false,
+        image_sources: link_prefix.is_some(),
     };
 
     // app-style scrapers: the HTML entry is a stub, the content is a JSON record

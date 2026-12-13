@@ -745,7 +745,7 @@ impl Library {
                     base_path: &dirent.path,
                     new_scheme: slot.archive.uses_new_namespace_scheme(),
                     link_prefix: Some(&prefix),
-                    image_sources: false,
+                    image_sources: true,
                 };
                 zimz_extract::extract_html(&html, slot.adapter, Some(dirent.title()), &opts)
             }

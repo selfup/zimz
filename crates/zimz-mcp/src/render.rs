@@ -7,8 +7,8 @@
 use std::fmt::Write as _;
 
 use zimz_search::{
-    ArticleResponse, ContextResponse, FindResponse, HealthResponse, LinksResponse, OutlineResponse,
-    SearchResponse, SuggestResponse,
+    ArticleResponse, ContextResponse, FindResponse, HealthResponse, ImageKind, ImageResponse,
+    LinksResponse, OutlineResponse, SearchResponse, SuggestResponse,
 };
 
 use crate::server::ListArchivesResponse;
@@ -171,6 +171,21 @@ pub fn outline(r: &OutlineResponse) -> String {
         );
     }
     out
+}
+
+pub fn image(r: &ImageResponse) -> String {
+    let what = match r.kind {
+        ImageKind::Raster => "the image follows",
+        ImageKind::Svg => "the SVG markup follows",
+    };
+    format!(
+        "{} (archive: {}, path: {}; {}, {}): {what}\n",
+        r.uri,
+        r.archive,
+        r.path,
+        r.mime,
+        human(r.bytes as u64)
+    )
 }
 
 pub fn find(r: &FindResponse) -> String {

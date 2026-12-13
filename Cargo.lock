@@ -2341,7 +2341,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2357,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "liblzma",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-extract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "percent-encoding",
@@ -2389,7 +2389,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-glass"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "rust-stemmers",
@@ -2404,9 +2404,10 @@ dependencies = [
 
 [[package]]
 name = "zimz-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
+ "base64",
  "http-body-util",
  "rmcp",
  "schemars",
@@ -2423,7 +2424,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-search"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glob-match",
  "lru",
@@ -2441,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "zimz-testkit"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "zmij"

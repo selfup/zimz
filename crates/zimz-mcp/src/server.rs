@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Regis Boudinot
 
-//! The MCP handler: nine read-only tools and the `zim://` resources.
+//! The MCP handler: ten read-only tools and the `zim://` resources.
 
 use std::fmt::Write as _;
 use std::future::Future;
 use std::sync::Arc;
 
+use base64::Engine as _;
 use rmcp::handler::server::common::schema_for_output;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -20,7 +21,8 @@ use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, tool, tool_handler,
 use serde::{Deserialize, Serialize};
 use zimz_search::{
     ArchiveInfo, ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest,
-    Library, LinksRequest, ScanFailure, SearchRequest, SuggestRequest,
+    ImageKind, ImageRequest, ImageResponse, Library, LinksRequest, ScanFailure, SearchRequest,
+    SuggestRequest,
 };
 
 use crate::{dto, render};
@@ -31,7 +33,9 @@ pub const INSTRUCTIONS: &str = "zimz serves offline ZIM archives (Wikipedia, Dev
 Gutenberg, LibreTexts, ...). For a question call `context` first: it returns the most relevant \
 excerpts with `zim://archive/path#Section` citations. Use `search` for a ranked list or paging, \
 `suggest` when you know the start of a title, `find_in_article` to locate words inside one long \
-document, and `outline` plus `read_article` (with `section`) to read it; pass a citation unchanged as `path`. Narrow with `archives` (names or globs \
+document, and `outline` plus `read_article` (with `section`) to read it; pass a citation unchanged as `path`. \
+Article Markdown links each image as `![alt](zim://archive/path)`: call `read_image` with that \
+destination only when you need to see the picture. Narrow with `archives` (names or globs \
 such as `devdocs_*`), `language` or `category` to save time. Output is truncated at limits and says how to continue. \
 Cite sources by their `zim://` URI.";
 
@@ -167,6 +171,18 @@ fn respond_with<T, D: Serialize>(
         Err(msg) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
             "error: {msg}"
         ))])),
+    }
+}
+
+/// The content block that carries an image: a raster image as base64 with its media type,
+/// SVG as its markup (text a model can read).
+fn image_block(image: &ImageResponse) -> ContentBlock {
+    match image.kind {
+        ImageKind::Raster => ContentBlock::image(
+            base64::engine::general_purpose::STANDARD.encode(&image.data),
+            image.mime.clone(),
+        ),
+        ImageKind::Svg => ContentBlock::text(String::from_utf8_lossy(&image.data).into_owned()),
     }
 }
 
@@ -498,6 +514,35 @@ impl ZimServer {
             .blocking(move |lib| lib.outline(&p.archive, &p.path).map_err(|e| guide(lib, &e)))
             .await?;
         respond_with(r, render::outline, |r| dto::OutlineOut::from(r))
+    }
+
+    #[tool(
+        name = "read_image",
+        title = "Read image",
+        description = "Fetch one image from an archive so you can look at it. Articles reference images as `![alt](zim://archive/path)`; pass that destination as `path` (no `archive` needed). Returns PNG, JPEG, GIF or WebP as an image, and SVG as its markup. Call it only when the picture matters (a chart, diagram, map or photo the text does not describe); the alt text and surrounding article often suffice. Images over `max_bytes` (default 2 MiB, at most 10 MiB) are refused with their size.",
+        annotations(title = "Read image", read_only_hint = true, idempotent_hint = true, open_world_hint = false),
+        output_schema = schema_for_output::<zimz_search::ImageResponse>()
+    )]
+    async fn read_image(
+        &self,
+        Parameters(req): Parameters<ImageRequest>,
+    ) -> Result<CallToolResult, McpError> {
+        // Encoding a multi-megabyte image is work for the blocking pool, not the runtime.
+        let r = self
+            .blocking(move |lib| {
+                let image = lib.read_image(&req).map_err(|e| guide(lib, &e))?;
+                let block = image_block(&image);
+                Ok::<_, String>((image, block))
+            })
+            .await?;
+        match r {
+            Ok((image, block)) => {
+                let mut result = respond(Ok(image), render::image)?;
+                result.content.push(block);
+                Ok(result)
+            }
+            Err(msg) => respond::<ImageResponse>(Err(msg), render::image),
+        }
     }
 
     #[tool(

@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use zimz_search::{
-    ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest, Library,
-    LibraryConfig, LinksRequest, Mode, ModeSelect, SearchRequest, SuggestRequest, Verify,
+    ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest, ImageKind,
+    ImageRequest, Library, LibraryConfig, LinksRequest, Mode, ModeSelect, SearchRequest,
+    SuggestRequest, Verify,
 };
 
 fn fixture_root() -> PathBuf {
@@ -923,5 +924,187 @@ fn find_in_article_locates_passages_that_read_article_can_continue_from() {
     assert!(
         lib.find_in_article(&FindRequest::new(CLIMATE, "A/No_such_article", "x"))
             .is_err()
+    );
+}
+
+fn image(archive: &str, path: &str) -> ImageRequest {
+    ImageRequest {
+        archive: archive.into(),
+        path: path.into(),
+        max_bytes: 2 << 20,
+    }
+}
+
+const WEBP: &str = "I/Nokia_Battery.jpg.webp";
+
+#[test]
+fn read_image_returns_the_stored_bytes_with_a_media_type_and_citation() {
+    let f = lib();
+    let lib = &f.library;
+
+    let r = lib.read_image(&image(CLIMATE, WEBP)).unwrap();
+    assert_eq!((r.mime.as_str(), r.kind), ("image/webp", ImageKind::Raster));
+    assert_eq!(r.path, WEBP);
+    assert_eq!(r.uri, format!("zim://{CLIMATE}/{WEBP}"));
+    assert_eq!(r.bytes, r.data.len());
+    // exactly what the archive holds
+    let archive = lib.get(CLIMATE).unwrap().archive().clone();
+    let dirent = archive.entry_by_path_compat(WEBP).unwrap().unwrap();
+    assert_eq!(r.data, &*archive.item_data(&dirent).unwrap());
+    assert_eq!(r.bytes as u64, archive.item_size(&dirent).unwrap());
+
+    // PNG; and SVG, whose media type loses its parameters
+    let png = lib.read_image(&image(CLIMATE, "-/favicon")).unwrap();
+    assert_eq!(
+        (png.mime.as_str(), png.kind),
+        ("image/png", ImageKind::Raster)
+    );
+    assert!(png.data.starts_with(b"\x89PNG"));
+    let svg = lib
+        .read_image(&image(
+            CLIMATE,
+            "I/1588998cfcc19dfa85d415410c1b29380d61de79.svg",
+        ))
+        .unwrap();
+    assert_eq!(
+        (svg.mime.as_str(), svg.kind),
+        ("image/svg+xml", ImageKind::Svg)
+    );
+    assert!(String::from_utf8_lossy(&svg.data).contains("<svg"));
+
+    // a citation needs no archive and may be percent-encoded; a clashing archive is refused
+    let cited = lib
+        .read_image(&image("", &format!("zim://{CLIMATE}/{WEBP}")))
+        .unwrap();
+    assert_eq!(cited.data, r.data);
+    let encoded = lib
+        .read_image(&image(
+            "",
+            &format!("zim://{CLIMATE}/I/Antarctica_%28orthographic_projection%29.svg.png.webp"),
+        ))
+        .unwrap();
+    assert_eq!(
+        encoded.path,
+        "I/Antarctica_(orthographic_projection).svg.png.webp"
+    );
+    assert!(matches!(
+        lib.read_image(&image("small", &format!("zim://{CLIMATE}/{WEBP}"))),
+        Err(Error::Invalid(_))
+    ));
+}
+
+/// The wikibooks archive holds GIFs, in both namespace schemes.
+#[test]
+fn read_image_serves_gifs_from_old_and_new_scheme_archives() {
+    let f = lib();
+    let lib = &f.library;
+    for (archive, path, canonical) in [
+        ("wikibooks_new", "s/ajax-loader.gif", "s/ajax-loader.gif"),
+        (
+            "kiwix.wikibooks_be_all",
+            "I/s/spinner.gif",
+            "I/s/spinner.gif",
+        ),
+    ] {
+        let r = lib.read_image(&image(archive, path)).unwrap();
+        assert_eq!((r.mime.as_str(), r.kind), ("image/gif", ImageKind::Raster));
+        assert_eq!(r.path, canonical);
+        assert!(r.data.starts_with(b"GIF8"), "{archive}: {:?}", &r.data[..8]);
+        assert_eq!(r.bytes, r.data.len());
+    }
+}
+
+#[test]
+fn read_image_enforces_the_size_limit_before_reading_the_image() {
+    let f = lib();
+    let lib = &f.library;
+    let size = lib.read_image(&image(CLIMATE, WEBP)).unwrap().bytes;
+    assert!(
+        size > 1000,
+        "fixture image is a real picture ({size} bytes)"
+    );
+
+    let mut req = image(CLIMATE, WEBP);
+    // exactly the size is allowed, one byte less is not
+    req.max_bytes = size;
+    assert!(lib.read_image(&req).is_ok());
+    req.max_bytes = size - 1;
+    let msg = lib.read_image(&req).unwrap_err().to_string();
+    assert!(
+        msg.contains(&format!("is {size} bytes, above max_bytes {}", size - 1))
+            && msg.contains("raise max_bytes"),
+        "{msg}"
+    );
+    // zero is not "no limit"; an absurd limit is the tool's own ceiling
+    req.max_bytes = 0;
+    assert!(
+        lib.read_image(&req)
+            .unwrap_err()
+            .to_string()
+            .contains("above max_bytes 1;")
+    );
+    req.max_bytes = usize::MAX;
+    assert!(lib.read_image(&req).is_ok());
+}
+
+#[test]
+fn read_image_refuses_what_is_not_an_image_and_read_article_points_to_it() {
+    let f = lib();
+    let lib = &f.library;
+    let err = lib
+        .read_image(&image(CLIMATE, "A/Carbon_dioxide"))
+        .unwrap_err();
+    assert!(
+        matches!(&err, Error::Invalid(m) if m.contains("text/html") && m.contains("read_article")),
+        "{err}"
+    );
+    assert!(matches!(
+        lib.read_image(&image(CLIMATE, "I/missing.webp")),
+        Err(Error::NoSuchEntry { .. })
+    ));
+    assert!(matches!(
+        lib.read_image(&image("nope", WEBP)),
+        Err(Error::NoSuchArchive(_))
+    ));
+    // the reverse: an image is not an article
+    let err = lib.read_article(&article(CLIMATE, WEBP)).unwrap_err();
+    assert!(
+        matches!(&err, Error::Invalid(m) if m.contains("is an image (image/webp)") && m.contains("read_image")),
+        "{err}"
+    );
+}
+
+/// The destinations an article's Markdown shows are exactly what `read_image` accepts.
+#[test]
+fn every_image_an_article_links_can_be_read() {
+    let f = lib();
+    let lib = &f.library;
+    let mut req = article(CLIMATE, "A/index");
+    req.max_chars = 1 << 20;
+    let page = lib.read_article(&req).unwrap().content;
+    let prefix = format!("![](zim://{CLIMATE}/");
+    let destinations: Vec<&str> = page
+        .split(prefix.as_str())
+        .skip(1)
+        .map(|rest| rest.split_once(')').expect("link is closed").0)
+        .collect();
+    assert!(
+        destinations.len() >= 10,
+        "the home page shows pictures: {page}"
+    );
+    for d in destinations {
+        let mut req = image("", &format!("zim://{CLIMATE}/{d}"));
+        req.max_bytes = usize::MAX;
+        let r = lib.read_image(&req).unwrap_or_else(|e| panic!("{d}: {e}"));
+        assert!(!r.data.is_empty() && r.mime.starts_with("image/"), "{d}");
+    }
+    // Plain text carries no destinations.
+    let mut text = req;
+    text.format = Format::Text;
+    assert!(
+        !lib.read_article(&text)
+            .unwrap()
+            .content
+            .contains("](zim://")
     );
 }

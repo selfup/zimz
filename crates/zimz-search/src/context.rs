@@ -146,6 +146,8 @@ fn best_excerpt(
     let mut best = None;
     let mut best_score = (0, 0, 0);
     for (index, body) in std::iter::once(lead).chain(sections) {
+        // Links to unnamed pictures would spend the budget on nothing the model can use.
+        let body = zimz_extract::strip_bare_images(body.trim());
         let body = body.trim();
         if body.is_empty() {
             continue;
@@ -436,6 +438,22 @@ mod tests {
         let focused = best_excerpt(&d, &|w| (w == "Rosser").then_some(0), 100, false).unwrap();
         assert_eq!(focused.section, Some(0));
         assert_eq!(focused.text, "A stronger result.");
+    }
+
+    #[test]
+    fn excerpts_drop_links_to_unnamed_pictures_but_keep_named_ones() {
+        let md = "Lead.\n\n![](zim://a/I/x.webp)\n\n## One\n\nApples ![](zim://a/I/y.webp) grow. ![Orchard](zim://a/I/o.webp)\n";
+        let d = doc(md, vec![(2, "One")]);
+        let matcher = |w: &str| (w.to_lowercase() == "apples").then_some(0);
+        let p = best_excerpt(&d, &matcher, 200, false).unwrap();
+        assert_eq!(p.text, "Apples grow. ![Orchard](zim://a/I/o.webp)");
+        let lead = best_excerpt(&d, &|_| None, 200, false).unwrap();
+        assert_eq!(
+            lead.text, "Lead.",
+            "a picture alone on its line leaves no gap"
+        );
+        // the document itself, which read_article pages through, is untouched
+        assert!(d.markdown.contains("![](zim://a/I/x.webp)"));
     }
 
     #[test]

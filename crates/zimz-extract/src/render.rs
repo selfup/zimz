@@ -3,6 +3,7 @@
 
 //! DOM → Markdown or plain text, recording headings and links on the way.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock, RwLock};
@@ -21,7 +22,9 @@ pub struct RenderOptions<'a> {
     pub new_scheme: bool,
     /// Prefix for internal link targets, e.g. `zim://wikipedia/`; `None` keeps bare paths.
     pub link_prefix: Option<&'a str>,
-    /// Emit `![alt](src)` instead of `![alt]`.
+    /// Emit `![alt](<link_prefix>path)` instead of `![alt]` for images stored in the
+    /// archive, so a reader can fetch them. Has no effect without `link_prefix`; images
+    /// from elsewhere (`http:`, `data:`) never get a destination.
     pub image_sources: bool,
 }
 
@@ -186,6 +189,52 @@ fn collapse_whitespace(s: &str) -> String {
     out
 }
 
+/// Markdown for a picture the renderer linked without alt text: `![](destination)`.
+const BARE_IMAGE: &str = "![](";
+
+/// `md` without its alt-less image links (`![](zim://archive/path)`), for readers that
+/// count characters and have no use for a link to an unnamed picture, such as budgeted
+/// excerpts. Spaces and blank lines the links stood in are tidied; nothing else changes.
+/// Only links the renderer wrote are recognised: destinations are percent-encoded, so one
+/// never contains `)`.
+pub fn strip_bare_images(md: &str) -> Cow<'_, str> {
+    if !md.contains(BARE_IMAGE) {
+        return Cow::Borrowed(md);
+    }
+    let mut out = String::with_capacity(md.len());
+    let mut rest = md;
+    while let Some(at) = rest.find(BARE_IMAGE) {
+        let after = &rest[at + BARE_IMAGE.len()..];
+        // an unclosed link on its line is ordinary text
+        let Some(close) = after
+            .find([')', '\n'])
+            .filter(|&i| after.as_bytes()[i] == b')')
+        else {
+            out.push_str(&rest[..at + BARE_IMAGE.len()]);
+            rest = after;
+            continue;
+        };
+        out.push_str(&rest[..at]);
+        rest = &after[close + 1..];
+        if out.ends_with(' ') && rest.starts_with(' ') {
+            rest = &rest[1..];
+        } else if (out.is_empty() || out.ends_with('\n')) && rest.starts_with('\n') {
+            // the link was alone on its line: close the gap it left
+            rest = rest.trim_start_matches('\n');
+        }
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
+
+/// Bullets, flags and other pictures too small to be content (by their declared size).
+fn is_icon(el: ElementRef<'_>) -> bool {
+    ["width", "height"]
+        .iter()
+        .filter_map(|a| attr(&el, a)?.trim().parse::<u32>().ok())
+        .any(|px| px < 32)
+}
+
 /// Append `s`, writing spaces as `%20` (Markdown link destinations cannot hold them).
 fn push_destination(out: &mut String, s: &str) {
     for (i, part) in s.split(' ').enumerate() {
@@ -197,6 +246,26 @@ fn push_destination(out: &mut String, s: &str) {
 }
 
 impl Renderer<'_> {
+    /// The `link_prefix` URI of an `<img>` stored in the archive, when image sources are on.
+    fn image_destination(&self, el: ElementRef<'_>) -> Option<String> {
+        // A formula's picture adds nothing to its TeX alt text.
+        let math = el
+            .value()
+            .classes()
+            .any(|c| c.starts_with("mwe-math-fallback-image-"));
+        if !self.opts.image_sources || math {
+            return None;
+        }
+        let prefix = self.opts.link_prefix?;
+        let src = attr(&el, "src")?;
+        let target = resolve_href(self.opts.base_namespace, self.opts.base_path, src)?;
+        let path = target.user_path(self.opts.new_scheme)?;
+        let mut dest = String::with_capacity(prefix.len() + path.len());
+        push_destination(&mut dest, prefix);
+        let _ = write!(dest, "{}", uri_component(&path));
+        Some(dest)
+    }
+
     fn at_line_start(&self) -> bool {
         self.out.is_empty() || self.out.ends_with('\n')
     }
@@ -485,7 +554,16 @@ impl Renderer<'_> {
             "table" => self.render_table(el),
             "img" => {
                 let alt = attr(&el, "alt").map_or("", str::trim);
-                if alt.is_empty() || redundant_math_image(el) {
+                // Plain text has no destinations; Markdown links the pictures it can.
+                let dest = if self.md {
+                    self.image_destination(el)
+                } else {
+                    None
+                };
+                // A picture without alt text is still worth a link when it can be
+                // fetched: captions and surrounding text rarely say what it shows.
+                let linkable = dest.is_some() && !is_icon(el);
+                if (alt.is_empty() && !linkable) || redundant_math_image(el) {
                     return;
                 }
                 self.start_line();
@@ -493,11 +571,9 @@ impl Renderer<'_> {
                     self.out.push_str("![");
                     self.out.push_str(alt);
                     self.out.push(']');
-                    if self.opts.image_sources
-                        && let Some(src) = attr(&el, "src")
-                    {
+                    if let Some(dest) = dest {
                         self.out.push('(');
-                        self.out.push_str(src);
+                        self.out.push_str(&dest);
                         self.out.push(')');
                     }
                 } else {
