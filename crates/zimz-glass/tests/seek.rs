@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use zimz_glass::GlassDb;
-use zimz_glass::table::{Cursor, descents};
+use zimz_glass::table::Cursor;
 use zimz_glass::version::TableKind;
 use zimz_glass::work;
 
@@ -136,21 +136,19 @@ fn seeking_nearby_keys_does_not_descend_every_time() {
     );
 
     let mut c = db.cursor(TableKind::Position);
-    let before = descents();
     let ((), seek_work) = work::measure(|| {
         for k in &keys {
             assert!(c.seek(k).unwrap());
         }
     });
-    let seek_descents = descents() - before;
+    let seek_descents = seek_work.descents;
 
-    let before = descents();
     let ((), find_work) = work::measure(|| {
         for k in &keys {
             assert!(db.cursor(TableKind::Position).find_entry(k).unwrap());
         }
     });
-    let find_descents = descents() - before;
+    let find_descents = find_work.descents;
 
     // galloping from the cursor's position: the next key is a step or two away, so a
     // sequential scan needs a handful of comparisons per key where a descent needs a

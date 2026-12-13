@@ -8,6 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use crate::pack::{Reader, push_uint, push_uint_preserving_sort};
+use crate::position::PositionReader;
 use crate::postlist::{PostList, first_chunk_key, parse_key_cow};
 use crate::table::{Cursor, MAX_KEY_LEN};
 use crate::version::{TableKind, VersionBlock};
@@ -192,6 +193,12 @@ impl<'a> GlassDb<'a> {
     /// order.
     pub fn value_reader(&self, slot: u32) -> ValueReader<'a> {
         ValueReader::new(self.cursor(TableKind::PostList), slot)
+    }
+
+    /// A reader for one term's position lists, cheap for documents asked for in roughly
+    /// increasing order.
+    pub fn position_reader(&self, term: &str) -> PositionReader<'a> {
+        PositionReader::new(self.cursor(TableKind::Position), term)
     }
 
     pub fn value_string(&self, did: u32, slot: u32) -> Result<Option<String>> {

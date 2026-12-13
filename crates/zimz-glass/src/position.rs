@@ -6,14 +6,58 @@
 //! interpolative bit-stream of the rest. Only title indexes carry them.
 
 use crate::pack::{Reader, push_string_preserving_sort, push_uint_preserving_sort};
+use crate::table::Cursor;
 use crate::{Error, Result};
+
+fn push_key_prefix(key: &mut Vec<u8>, term: &[u8]) {
+    push_string_preserving_sort(key, term, false);
+}
 
 /// POSITION table key: sort-packed term (with terminator) + sort-packed docid.
 pub fn make_key(term: &[u8], did: u32) -> Vec<u8> {
     let mut key = Vec::with_capacity(term.len() + 8);
-    push_string_preserving_sort(&mut key, term, false);
+    push_key_prefix(&mut key, term);
     push_uint_preserving_sort(&mut key, u64::from(did));
     key
+}
+
+/// Position lists of one term. Candidates arrive in docid order and position keys sort by
+/// term then docid, so successive lookups usually land in the leaf block the cursor is
+/// already on instead of descending from the root each time.
+#[derive(Debug, Clone)]
+pub struct PositionReader<'a> {
+    cursor: Cursor<'a>,
+    scratch: Vec<u64>,
+    key: Vec<u8>,
+    prefix_len: usize,
+}
+
+impl<'a> PositionReader<'a> {
+    pub(crate) fn new(cursor: Cursor<'a>, term: &str) -> Self {
+        let mut key = Vec::with_capacity(term.len() + 8);
+        push_key_prefix(&mut key, term.as_bytes());
+        let prefix_len = key.len();
+        Self {
+            cursor,
+            scratch: Vec::new(),
+            key,
+            prefix_len,
+        }
+    }
+
+    /// Decode the positions of the term in `did` into `out` (reusing its capacity);
+    /// `false` when the term has no position list for the document.
+    pub fn get_into(&mut self, did: u32, out: &mut Vec<u32>) -> Result<bool> {
+        crate::work::position_list();
+        self.key.truncate(self.prefix_len);
+        push_uint_preserving_sort(&mut self.key, u64::from(did));
+        if self.cursor.seek(&self.key)? {
+            decode_positions_into(&self.cursor.tag()?, &mut self.scratch, out)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
 }
 
 /// LSB-first bit reader (`BitReader`).

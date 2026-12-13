@@ -4,13 +4,14 @@
 //! Federated search: fan out to every selected archive, fuse the rankings, fall back
 //! to OR when AND is too strict, then compute snippets for the requested page only.
 
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use zimz_glass::Analyzer;
 use zimz_glass::search::{Exactness, Op, Query};
-use zimz_glass::{Analyzer, suggest};
 
 use crate::catalog::Mode;
 use crate::fusion::{Fused, fuse};
@@ -179,9 +180,45 @@ pub(crate) struct ArchiveRun {
     pub candidates: Vec<Candidate>,
 }
 
+/// Split `"quoted phrases"` out of a query: words outside quotes (plus any single-word
+/// quoted tokens) and the multi-word phrases. Straight and curly quotes are accepted; an
+/// unbalanced quote is ignored.
+pub(crate) fn split_phrases_parts(text: &str) -> (String, Vec<String>) {
+    const QUOTES: [char; 4] = ['"', '\u{201c}', '\u{201d}', '\u{201e}'];
+    let mut phrases = Vec::new();
+    let mut outside = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(QUOTES) {
+        outside.push_str(&rest[..start]);
+        let after = &rest[start + rest[start..].chars().next().map_or(1, char::len_utf8)..];
+        let Some(end) = after.find(QUOTES) else {
+            outside.push(' ');
+            outside.push_str(after);
+            rest = "";
+            break;
+        };
+        let phrase = after[..end].trim();
+        if !phrase.is_empty() {
+            if phrase.split_whitespace().count() >= 2 {
+                phrases.push(phrase.split_whitespace().collect::<Vec<_>>().join(" "));
+                outside.push(' ');
+            } else {
+                outside.push(' ');
+                outside.push_str(phrase);
+                outside.push(' ');
+            }
+        }
+        rest = &after[end + after[end..].chars().next().map_or(1, char::len_utf8)..];
+    }
+    outside.push_str(rest);
+    (
+        outside.split_whitespace().collect::<Vec<_>>().join(" "),
+        phrases,
+    )
+}
+
 /// Split `"quoted phrases"` out of a query: the plain text (quotes removed, every word
-/// kept for the term query) and the phrases of two or more words. Straight and curly
-/// quotes are accepted; an unbalanced quote is ignored.
+/// kept for the term query) and the phrases of two or more words.
 pub(crate) fn split_phrases(text: &str) -> (String, Vec<String>) {
     const QUOTES: [char; 4] = ['"', '\u{201c}', '\u{201d}', '\u{201e}'];
     let mut phrases = Vec::new();
@@ -212,6 +249,35 @@ pub(crate) fn split_phrases(text: &str) -> (String, Vec<String>) {
         plain.split_whitespace().collect::<Vec<_>>().join(" "),
         phrases,
     )
+}
+
+/// Maps stemmed words to their query-term index (`0..distinct_stems`).
+pub(crate) struct StemMatcher<'a> {
+    analyzer: &'a Analyzer,
+    stems: HashMap<String, usize>,
+}
+
+impl<'a> StemMatcher<'a> {
+    pub fn new(analyzer: &'a Analyzer, query: &str) -> Self {
+        let mut stems = HashMap::new();
+        for stem in analyzer.terms(query) {
+            let next = stems.len();
+            stems.entry(stem).or_insert(next);
+        }
+        Self { analyzer, stems }
+    }
+
+    pub fn match_word(&self, word: &str) -> Option<usize> {
+        let s = self.analyzer.terms(word);
+        s.first().and_then(|w| self.stems.get(w).copied())
+    }
+
+    pub fn matched_terms(&self, text: &str) -> HashSet<usize> {
+        text.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '\''))
+            .filter(|word| !word.is_empty())
+            .filter_map(|word| self.match_word(word))
+            .collect()
+    }
 }
 
 /// Does the stem sequence `tokens` contain `phrase` as consecutive stems?
@@ -309,37 +375,46 @@ pub(crate) fn run_archive(
                 Ok((u64::from(res.total), out))
             })?
             .unwrap_or((0, Vec::new())),
-        Mode::Title => slot
-            .with_title_index(|db, _ix| {
-                let res = suggest::suggest(db, analyzer, query, 0, depth)?;
-                let best = res.hits.first().map_or(0.0, |h| h.weight);
-                let out = res
-                    .hits
-                    .iter()
-                    .map(|s| {
-                        let path =
-                            slot.user_path_from_index(s.target_path.as_deref().unwrap_or(&s.path));
-                        let matched = slot.user_path_from_index(&s.path);
-                        let title = slot
-                            .entry_title(&matched)
-                            .unwrap_or_else(|| s.title.clone());
-                        Candidate {
-                            title_boost: boost(&title),
-                            path,
-                            title,
-                            percent: percent_of(s.weight, best),
-                            word_count: None,
-                            weight: 0.0,
-                            // title-index hits: half strength, scaled by rank within
-                            // the archive (their BM25 is not comparable to full text)
-                            strength: 0.5 * f64::from(percent_of(s.weight, best)) / 100.0,
-                        }
-                    })
-                    .collect();
-                Ok((u64::from(res.total), out))
-            })?
-            .unwrap_or((0, Vec::new())),
-        Mode::Listing => listing_scan(slot, query, depth, &boost)?,
+        Mode::Title => {
+            slot.search_title_index(query, depth)?
+                .map_or((0, Vec::new()), |(total, hits)| {
+                    let best = hits.first().map_or(0.0, |h| h.weight);
+                    let out = hits
+                        .into_iter()
+                        .map(|c| {
+                            let percent = percent_of(c.weight, best);
+                            Candidate {
+                                title_boost: c.title_boost,
+                                path: c.path,
+                                title: c.title,
+                                percent,
+                                word_count: None,
+                                weight: 0.0,
+                                // title-index hits: half strength, scaled by rank within
+                                // the archive (their BM25 is not comparable to full text)
+                                strength: 0.5 * f64::from(percent) / 100.0,
+                            }
+                        })
+                        .collect();
+                    (total, out)
+                })
+        }
+        Mode::Listing => {
+            let (total, hits) = slot.scan_title_listing(query, depth)?;
+            let out = hits
+                .into_iter()
+                .map(|c| Candidate {
+                    title_boost: c.title_boost,
+                    path: c.path,
+                    title: c.title,
+                    percent: 100,
+                    word_count: None,
+                    weight: 0.0,
+                    strength: 0.25,
+                })
+                .collect();
+            (total, out)
+        }
     };
     Ok(ArchiveRun {
         slot: 0,
@@ -349,65 +424,19 @@ pub(crate) fn run_archive(
     })
 }
 
-/// Prefix scan of the title listing, trying the query as typed and capitalised.
-fn listing_scan(
-    slot: &Slot,
-    query: &str,
-    depth: usize,
-    boost: &dyn Fn(&str) -> f64,
-) -> Result<(u64, Vec<Candidate>)> {
-    let archive = slot.archive();
-    let ns = archive.content_namespace();
-    let query = query.trim();
-    if query.is_empty() {
-        return Ok((0, Vec::new()));
-    }
-    let mut variants = vec![query.to_string()];
-    let mut chars = query.chars();
-    if let Some(first) = chars.next() {
-        let cap: String = first.to_uppercase().chain(chars).collect();
-        if cap != query {
-            variants.push(cap);
-        }
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    let mut total = 0u64;
-    for v in &variants {
-        let range = archive.find_title_prefix(ns, v)?;
-        total += u64::from(range.end.saturating_sub(range.start));
-        for pos in range {
-            if out.len() >= depth {
-                break;
-            }
-            let d = archive.entry_by_title_position(pos)?;
-            let target = archive.resolve(&d)?;
-            if !target.is_item() || !seen.insert(target.index) {
-                continue;
-            }
-            let title = d.title().to_string();
-            out.push(Candidate {
-                title_boost: boost(&title),
-                path: archive.user_path(&target),
-                title,
-                percent: 100,
-                word_count: None,
-                weight: 0.0,
-                strength: 0.25,
-            });
-        }
-    }
-    Ok((total, out))
-}
-
 fn cursor_hash(req: &SearchRequest) -> u64 {
+    let norm_opt = |s: Option<&str>| {
+        s.map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_lowercase)
+    };
     let mut h = std::collections::hash_map::DefaultHasher::new();
     req.query.trim().hash(&mut h);
     let mut archives = req.archives.clone();
     archives.sort();
     archives.hash(&mut h);
-    req.language.as_deref().map(str::to_lowercase).hash(&mut h);
-    req.category.as_deref().map(str::to_lowercase).hash(&mut h);
+    norm_opt(req.language.as_deref()).hash(&mut h);
+    norm_opt(req.category.as_deref()).hash(&mut h);
     (req.mode as u8).hash(&mut h);
     req.or_fallback.hash(&mut h);
     req.min_score.map(f64::to_bits).hash(&mut h);
@@ -482,9 +511,184 @@ fn fuse_runs(runs: &[ArchiveRun], library: &Library) -> Vec<Fused<CandRef>> {
     })
 }
 
+struct RunSet {
+    and: Vec<ArchiveRun>,
+    or: Vec<ArchiveRun>,
+}
+
+impl RunSet {
+    fn get(&self, r: &Ranked) -> (&ArchiveRun, &Candidate) {
+        let runs = if r.partial { &self.or } else { &self.and };
+        let run = &runs[r.run];
+        (run, &run.candidates[r.idx])
+    }
+}
+
+/// Normalise AND and OR-only fused scores into one ranked list and apply `min_score`.
+fn rank_fused(
+    fused_and: &[Fused<CandRef>],
+    fused_or: &[Fused<CandRef>],
+    min_score: Option<f64>,
+) -> Vec<Ranked> {
+    let and_max = fused_and.first().map_or(0.0, |f| f.score);
+    let or_max = fused_or.first().map_or(0.0, |f| f.score);
+    let mut ranked: Vec<Ranked> = Vec::with_capacity(fused_and.len() + fused_or.len());
+    for f in fused_and {
+        ranked.push(Ranked {
+            run: f.item.run,
+            idx: f.item.idx,
+            score: if and_max > 0.0 {
+                f.score / and_max
+            } else {
+                0.0
+            },
+            partial: false,
+        });
+    }
+    let or_scale = if and_max > 0.0 { 0.5 } else { 1.0 };
+    for f in fused_or {
+        ranked.push(Ranked {
+            run: f.item.run,
+            idx: f.item.idx,
+            score: if or_max > 0.0 {
+                or_scale * f.score / or_max
+            } else {
+                0.0
+            },
+            partial: true,
+        });
+    }
+    if let Some(min) = min_score {
+        ranked.retain(|r| r.score >= min);
+    }
+    ranked
+}
+
 impl Library {
+    fn plan_modes(
+        &self,
+        selection: &[usize],
+        mode: ModeSelect,
+    ) -> (Vec<(usize, Mode)>, Vec<String>) {
+        let mut plan = Vec::new();
+        let mut warnings = Vec::new();
+        for &i in selection {
+            match self.slots()[i].mode_for(mode) {
+                Some(m) => plan.push((i, m)),
+                None => warnings.push(format!(
+                    "{}: no {} index, skipped",
+                    self.slots()[i].name(),
+                    match mode {
+                        ModeSelect::Auto => "search",
+                        ModeSelect::Fulltext => "fulltext",
+                        ModeSelect::Title => "title",
+                        ModeSelect::Listing => "listing",
+                    }
+                )),
+            }
+        }
+        (plan, warnings)
+    }
+
+    fn execute_runs(
+        &self,
+        plan: &[(usize, Mode)],
+        query: &str,
+        op: Op,
+        depth: usize,
+        only_fulltext: bool,
+    ) -> (Vec<ArchiveRun>, Vec<String>) {
+        let results: Vec<(usize, Result<ArchiveRun>)> = plan
+            .par_iter()
+            .filter(|(_, m)| !only_fulltext || *m == Mode::Fulltext)
+            .map(|&(i, m)| (i, run_archive(&self.slots()[i], m, query, op, depth)))
+            .collect();
+        let mut runs = Vec::new();
+        let mut warns = Vec::new();
+        for (i, r) in results {
+            match r {
+                Ok(mut run) => {
+                    run.slot = i;
+                    runs.push(run);
+                }
+                Err(e) => warns.push(format!("{}: {e}", self.slots()[i].name())),
+            }
+        }
+        (runs, warns)
+    }
+
+    fn run_or_fallback(
+        &self,
+        plan: &[(usize, Mode)],
+        and_runs: &[ArchiveRun],
+        query: &str,
+        depth: usize,
+        total_estimate: &mut u64,
+        warnings: &mut Vec<String>,
+    ) -> (Vec<ArchiveRun>, Vec<Fused<CandRef>>) {
+        let (runs, w) = self.execute_runs(plan, query, Op::Or, depth, true);
+        warnings.extend(w);
+        let seen: HashSet<(usize, &str)> = and_runs
+            .iter()
+            .flat_map(|r| r.candidates.iter().map(move |c| (r.slot, c.path.as_str())))
+            .collect();
+        let mut filtered = Vec::new();
+        for mut run in runs {
+            let and_total = and_runs
+                .iter()
+                .find(|r| r.slot == run.slot)
+                .map_or(0, |r| r.total);
+            *total_estimate += run.total.saturating_sub(and_total);
+            run.candidates
+                .retain(|c| !seen.contains(&(run.slot, c.path.as_str())));
+            filtered.push(run);
+        }
+        assign_strength(&mut filtered);
+        let fused_or = fuse_runs(&filtered, self);
+        (filtered, fused_or)
+    }
+
+    fn materialize_hits(
+        &self,
+        page: &[&Ranked],
+        runs: &RunSet,
+        offset: usize,
+        query: &str,
+        snippet_chars: usize,
+    ) -> Vec<SearchHit> {
+        page.par_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let (run, cand) = runs.get(r);
+                let slot = &self.slots()[run.slot];
+                let (snippet, word_count) = if snippet_chars > 0 {
+                    self.snippet(run.slot, &cand.path, query, snippet_chars)
+                } else {
+                    (None, None)
+                };
+                // The index stores a normalised (often lowercased) title; show the
+                // real one for the hits on this page.
+                let title = slot
+                    .entry_title(&cand.path)
+                    .unwrap_or_else(|| cand.title.clone());
+                SearchHit {
+                    rank: offset + i + 1,
+                    archive: slot.name().to_string(),
+                    uri: slot.uri(&cand.path),
+                    path: cand.path.clone(),
+                    title,
+                    score: (r.score * 10_000.0).round() / 10_000.0,
+                    percent: cand.percent,
+                    mode: run.mode,
+                    snippet,
+                    word_count: cand.word_count.or(word_count),
+                    partial: r.partial,
+                }
+            })
+            .collect()
+    }
+
     /// Federated search over the selected archives.
-    #[allow(clippy::too_many_lines)]
     pub fn search(&self, req: &SearchRequest) -> Result<SearchResponse> {
         let t0 = Instant::now();
         let (plain, phrases) = split_phrases(req.query.trim());
@@ -511,47 +715,9 @@ impl Library {
             req.category.as_deref(),
         )?;
         let depth = (offset + limit).clamp(10, 500);
-        let mut warnings = Vec::new();
+        let (plan, mut warnings) = self.plan_modes(&selection, req.mode);
 
-        // Which archives can serve the requested mode.
-        let mut plan: Vec<(usize, Mode)> = Vec::new();
-        for &i in &selection {
-            match self.slots()[i].mode_for(req.mode) {
-                Some(m) => plan.push((i, m)),
-                None => warnings.push(format!(
-                    "{}: no {} index, skipped",
-                    self.slots()[i].name(),
-                    match req.mode {
-                        ModeSelect::Auto => "search",
-                        ModeSelect::Fulltext => "fulltext",
-                        ModeSelect::Title => "title",
-                        ModeSelect::Listing => "listing",
-                    }
-                )),
-            }
-        }
-
-        let run_all = |op: Op, only_fulltext: bool| -> (Vec<ArchiveRun>, Vec<String>) {
-            let results: Vec<(usize, Mode, Result<ArchiveRun>)> = plan
-                .par_iter()
-                .filter(|(_, m)| !only_fulltext || *m == Mode::Fulltext)
-                .map(|&(i, m)| (i, m, run_archive(&self.slots()[i], m, query, op, depth)))
-                .collect();
-            let mut runs = Vec::new();
-            let mut warns = Vec::new();
-            for (i, _m, r) in results {
-                match r {
-                    Ok(mut run) => {
-                        run.slot = i;
-                        runs.push(run);
-                    }
-                    Err(e) => warns.push(format!("{}: {e}", self.slots()[i].name())),
-                }
-            }
-            (runs, warns)
-        };
-
-        let (mut and_runs, w) = run_all(Op::And, false);
+        let (mut and_runs, w) = self.execute_runs(&plan, query, Op::And, depth, false);
         warnings.extend(w);
         assign_strength(&mut and_runs);
         let archives_searched = and_runs.len();
@@ -560,65 +726,26 @@ impl Library {
 
         // OR fallback: only meaningful for multi-word queries on full-text archives.
         let multi_word = query.split_whitespace().count() >= 2;
-        let mut or_runs: Vec<ArchiveRun> = Vec::new();
-        let mut fused_or: Vec<Fused<CandRef>> = Vec::new();
-        if req.or_fallback && multi_word && fused_and.len() < offset + limit {
-            let (runs, w) = run_all(Op::Or, true);
-            warnings.extend(w);
-            let seen: std::collections::HashSet<(usize, &str)> = and_runs
-                .iter()
-                .flat_map(|r| r.candidates.iter().map(move |c| (r.slot, c.path.as_str())))
-                .collect();
-            let mut filtered = Vec::new();
-            for mut run in runs {
-                let and_total = and_runs
-                    .iter()
-                    .find(|r| r.slot == run.slot)
-                    .map_or(0, |r| r.total);
-                total_estimate += run.total.saturating_sub(and_total);
-                run.candidates
-                    .retain(|c| !seen.contains(&(run.slot, c.path.as_str())));
-                filtered.push(run);
-            }
-            assign_strength(&mut filtered);
-            or_runs = filtered;
-            fused_or = fuse_runs(&or_runs, self);
-        }
+        let (or_runs, fused_or) =
+            if req.or_fallback && multi_word && fused_and.len() < offset + limit {
+                self.run_or_fallback(
+                    &plan,
+                    &and_runs,
+                    query,
+                    depth,
+                    &mut total_estimate,
+                    &mut warnings,
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            };
         let fallback_used = !fused_or.is_empty();
 
-        // Normalise scores: AND hits relative to the best AND hit; OR-only hits below
-        // them (relative to their own best, halved) unless there were no AND hits.
-        let and_max = fused_and.first().map_or(0.0, |f| f.score);
-        let or_max = fused_or.first().map_or(0.0, |f| f.score);
-        let mut ranked: Vec<Ranked> = Vec::with_capacity(fused_and.len() + fused_or.len());
-        for f in &fused_and {
-            ranked.push(Ranked {
-                run: f.item.run,
-                idx: f.item.idx,
-                score: if and_max > 0.0 {
-                    f.score / and_max
-                } else {
-                    0.0
-                },
-                partial: false,
-            });
-        }
-        let or_scale = if and_max > 0.0 { 0.5 } else { 1.0 };
-        for f in &fused_or {
-            ranked.push(Ranked {
-                run: f.item.run,
-                idx: f.item.idx,
-                score: if or_max > 0.0 {
-                    or_scale * f.score / or_max
-                } else {
-                    0.0
-                },
-                partial: true,
-            });
-        }
-        if let Some(min) = req.min_score {
-            ranked.retain(|r| r.score >= min);
-        }
+        let ranked = rank_fused(&fused_and, &fused_or, req.min_score);
+        let runs = RunSet {
+            and: and_runs,
+            or: or_runs,
+        };
 
         // The cursor offset indexes the fused list; with phrases, a page holds the
         // verified candidates found from that offset on.
@@ -629,50 +756,10 @@ impl Library {
                 .map_or_default(|s| s.iter().collect());
             (page, (ranked.len() > end).then_some(end))
         } else {
-            self.verified_page(
-                &ranked,
-                offset,
-                limit,
-                &phrases,
-                (&and_runs, &or_runs),
-                &mut warnings,
-            )
+            self.verified_page(&ranked, offset, limit, &phrases, &runs, &mut warnings)
         };
         let next_cursor = next_offset.map(|o| encode_cursor(hash, o));
-
-        let hits: Vec<SearchHit> = page
-            .par_iter()
-            .enumerate()
-            .map(|(i, r)| {
-                let runs = if r.partial { &or_runs } else { &and_runs };
-                let run = &runs[r.run];
-                let cand = &run.candidates[r.idx];
-                let slot = &self.slots()[run.slot];
-                let (snippet, word_count) = if req.snippet_chars > 0 {
-                    self.snippet(run.slot, &cand.path, query, req.snippet_chars)
-                } else {
-                    (None, None)
-                };
-                // The index stores a normalised (often lowercased) title; show the
-                // real one for the hits on this page.
-                let title = slot
-                    .entry_title(&cand.path)
-                    .unwrap_or_else(|| cand.title.clone());
-                SearchHit {
-                    rank: offset + i + 1,
-                    archive: slot.name().to_string(),
-                    uri: slot.uri(&cand.path),
-                    path: cand.path.clone(),
-                    title,
-                    score: (r.score * 10_000.0).round() / 10_000.0,
-                    percent: cand.percent,
-                    mode: run.mode,
-                    snippet,
-                    word_count: cand.word_count.or(word_count),
-                    partial: r.partial,
-                }
-            })
-            .collect();
+        let hits = self.materialize_hits(&page, &runs, offset, query, req.snippet_chars);
 
         Ok(SearchResponse {
             query: req.query.trim().to_string(),
@@ -696,7 +783,7 @@ impl Library {
         offset: usize,
         limit: usize,
         phrases: &[String],
-        (and_runs, or_runs): (&[ArchiveRun], &[ArchiveRun]),
+        runs: &RunSet,
         warnings: &mut Vec<String>,
     ) -> (Vec<&'r Ranked>, Option<usize>) {
         let max_examine = (limit * 10).clamp(20, 200);
@@ -710,9 +797,8 @@ impl Library {
             let verdicts: Vec<bool> = ranked[pos..batch_end]
                 .par_iter()
                 .map(|r| {
-                    let runs = if r.partial { or_runs } else { and_runs };
-                    let run = &runs[r.run];
-                    self.phrase_hit(run.slot, &run.candidates[r.idx].path, phrases)
+                    let (run, cand) = runs.get(r);
+                    self.phrase_hit(run.slot, &cand.path, phrases)
                 })
                 .collect();
             for (r, ok) in ranked[pos..batch_end].iter().zip(verdicts) {
@@ -769,13 +855,13 @@ impl Library {
         let Ok(doc) = self.document_for_snippet(slot_idx, &resolved.dirent) else {
             return (None, None);
         };
-        let analyzer = slot.analyzer();
-        let stems = analyzer.terms(query);
-        let matcher = |word: &str| {
-            let s = analyzer.terms(word);
-            s.first().and_then(|w| stems.iter().position(|t| t == w))
-        };
-        let snip = zimz_extract::best_snippet(&doc.text, matcher, max_chars, Some(("**", "**")));
+        let matcher = StemMatcher::new(slot.analyzer(), query);
+        let snip = zimz_extract::best_snippet(
+            &doc.text,
+            |word| matcher.match_word(word),
+            max_chars,
+            Some(("**", "**")),
+        );
         let text = snip.text.split_whitespace().collect::<Vec<_>>().join(" ");
         let word_count = u32::try_from(doc.word_count).ok();
         ((!text.is_empty()).then_some(text), word_count)

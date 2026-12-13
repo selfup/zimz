@@ -43,14 +43,19 @@ pub struct LibraryConfig {
     pub max_snippet_source_bytes: usize,
 }
 
+/// Default shared cluster-cache budget in MiB.
+pub const DEFAULT_CLUSTER_CACHE_MB: usize = 256;
+/// Default extracted-document cache budget in MiB.
+pub const DEFAULT_EXTRACT_CACHE_MB: usize = 64;
+
 impl Default for LibraryConfig {
     fn default() -> Self {
         Self {
             dirs: Vec::new(),
             files: Vec::new(),
             recursive: true,
-            cluster_cache_bytes: 256 << 20,
-            extract_cache_bytes: 64 << 20,
+            cluster_cache_bytes: DEFAULT_CLUSTER_CACHE_MB << 20,
+            extract_cache_bytes: DEFAULT_EXTRACT_CACHE_MB << 20,
             priorities: Vec::new(),
             max_snippet_source_bytes: 4 << 20,
         }
@@ -63,6 +68,28 @@ impl Default for LibraryConfig {
 pub struct ScanFailure {
     pub file: String,
     pub error: String,
+}
+
+/// Catalogue of archives matching optional substring, language, and category filters.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ListArchivesResponse {
+    pub archives: Vec<ArchiveInfo>,
+    pub count: usize,
+    pub failures: Vec<ScanFailure>,
+}
+
+/// The media type without parameters, lowercased (`image/svg+xml; charset=utf-8` -> `image/svg+xml`).
+pub(crate) fn mime_essence(mime: &str) -> String {
+    mime.split(';').next().unwrap_or("").trim().to_lowercase()
+}
+
+/// One hit returned by a title-index or title-listing search on a single [`Slot`].
+pub(crate) struct TitleCandidate {
+    pub path: String,
+    pub title: String,
+    pub weight: f64,
+    pub title_boost: f64,
 }
 
 /// Location and layout of one embedded Xapian database.
@@ -253,7 +280,7 @@ impl Slot {
         if raw.is_empty()
             && let Some(main) = self.archive.main_entry()?
         {
-            return self.finish(&main, raw);
+            return self.finish(&main);
         }
         let decoded = percent_decode_str(raw).decode_utf8_lossy().into_owned();
         let mut candidates: Vec<String> = vec![raw.to_string()];
@@ -270,21 +297,21 @@ impl Slot {
         }
         for c in &candidates {
             if let Some(d) = self.archive.entry_by_path_compat(c)? {
-                return self.finish(&d, raw);
+                return self.finish(&d);
             }
             if let Some(d) = self.archive.entry_by_long_path(c)? {
-                return self.finish(&d, raw);
+                return self.finish(&d);
             }
         }
         for c in &candidates {
             if let Some(d) = self.archive.entry_by_title(c)? {
-                return self.finish(&d, raw);
+                return self.finish(&d);
             }
             let spaced = c.replace('_', " ");
             if spaced != *c
                 && let Some(d) = self.archive.entry_by_title(&spaced)?
             {
-                return self.finish(&d, raw);
+                return self.finish(&d);
             }
         }
         Err(Error::NoSuchEntry {
@@ -293,16 +320,102 @@ impl Slot {
         })
     }
 
-    fn finish(&self, found: &Arc<Dirent>, requested: &str) -> Result<Resolved> {
+    fn finish(&self, found: &Arc<Dirent>) -> Result<Resolved> {
         let target = self.archive.resolve(found)?;
         let redirected_from = (target.index != found.index).then(|| self.archive.user_path(found));
         let path = self.archive.user_path(&target);
-        let _ = requested;
         Ok(Resolved {
             dirent: target,
             path,
             redirected_from,
         })
+    }
+
+    /// Search this archive's title Xapian index (`None` when it has none).
+    pub(crate) fn search_title_index(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Option<(u64, Vec<TitleCandidate>)>> {
+        let analyzer = self.analyzer();
+        let q_norm = crate::search::normalise(query);
+        let q_stems = analyzer.terms(query);
+        self.with_title_index(|db, _ix| {
+            let res = zimz_glass::suggest::suggest(db, analyzer, query, 0, limit)?;
+            let out = res
+                .hits
+                .iter()
+                .map(|s| {
+                    let path =
+                        self.user_path_from_index(s.target_path.as_deref().unwrap_or(&s.path));
+                    // The matched entry may be a redirect ("Photosynthesis" → "Synthesis"):
+                    // show its own title, cased as the directory has it, with the target path.
+                    let matched = self.user_path_from_index(&s.path);
+                    let title = self
+                        .entry_title(&matched)
+                        .unwrap_or_else(|| s.title.clone());
+                    TitleCandidate {
+                        title_boost: crate::search::title_boost(
+                            analyzer, &q_norm, &q_stems, &title,
+                        ),
+                        path,
+                        title,
+                        weight: s.weight,
+                    }
+                })
+                .collect();
+            Ok((u64::from(res.total), out))
+        })
+    }
+
+    /// Prefix scan of this archive's title listing (as typed, then capitalised).
+    pub(crate) fn scan_title_listing(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<(u64, Vec<TitleCandidate>)> {
+        let query = query.trim();
+        if query.is_empty() || !self.has_listing() {
+            return Ok((0, Vec::new()));
+        }
+        let analyzer = self.analyzer();
+        let q_norm = crate::search::normalise(query);
+        let q_stems = analyzer.terms(query);
+        let archive = self.archive();
+        let ns = archive.content_namespace();
+        let mut variants = vec![query.to_string()];
+        let mut chars = query.chars();
+        if let Some(first) = chars.next() {
+            let cap: String = first.to_uppercase().chain(chars).collect();
+            if cap != query {
+                variants.push(cap);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        let mut total = 0u64;
+        for v in &variants {
+            let range = archive.find_title_prefix(ns, v)?;
+            total += u64::from(range.end.saturating_sub(range.start));
+            for pos in range {
+                if out.len() >= limit {
+                    break;
+                }
+                let d = archive.entry_by_title_position(pos)?;
+                let target = archive.resolve(&d)?;
+                if !target.is_item() || !seen.insert(target.index) {
+                    continue;
+                }
+                let title = d.title().to_string();
+                out.push(TitleCandidate {
+                    title_boost: crate::search::title_boost(analyzer, &q_norm, &q_stems, &title),
+                    path: archive.user_path(&target),
+                    title,
+                    weight: 0.0,
+                });
+            }
+        }
+        Ok((total, out))
     }
 
     /// The search mode that `select` maps to for this archive, if any.
@@ -330,6 +443,31 @@ pub struct Resolved {
     pub dirent: Arc<Dirent>,
     pub path: String,
     pub redirected_from: Option<String>,
+}
+
+/// A resolved entry together with its slot and canonical `zim://` URI.
+pub(crate) struct ResolvedTarget<'a> {
+    pub idx: usize,
+    pub slot: &'a Slot,
+    pub resolved: Resolved,
+    pub uri: String,
+    pub is_citation: bool,
+}
+
+/// An extracted article document with its resolved target and non-empty fallback title.
+pub(crate) struct OpenedArticle<'a> {
+    pub target: ResolvedTarget<'a>,
+    pub doc: Arc<Document>,
+    pub title: String,
+}
+
+fn clean_opt(s: Option<&str>) -> Option<&str> {
+    s.map(str::trim).filter(|v| !v.is_empty())
+}
+
+fn matches_facets(info: &ArchiveInfo, language: Option<&str>, category: Option<&str>) -> bool {
+    language.is_none_or(|l| info.matches_language(l))
+        && category.is_none_or(|c| info.matches_category(c))
 }
 
 struct CacheInner {
@@ -596,6 +734,31 @@ impl Library {
             .collect()
     }
 
+    /// Catalogue response narrowed by optional substring `filter`, ISO 639-3 `language`,
+    /// and `category`.
+    pub fn list_archives(
+        &self,
+        filter: Option<&str>,
+        language: Option<&str>,
+        category: Option<&str>,
+    ) -> ListArchivesResponse {
+        let filter = clean_opt(filter);
+        let language = clean_opt(language);
+        let category = clean_opt(category);
+        let archives: Vec<ArchiveInfo> = self
+            .list(filter)
+            .into_iter()
+            .filter(|a| matches_facets(a, language, category))
+            .cloned()
+            .collect();
+        let count = archives.len();
+        ListArchivesResponse {
+            archives,
+            count,
+            failures: self.failures.clone(),
+        }
+    }
+
     pub fn slot_index(&self, name: &str) -> Option<usize> {
         let name = name.trim();
         if let Some(&i) = self.by_name.get(name) {
@@ -668,17 +831,13 @@ impl Library {
         language: Option<&str>,
         category: Option<&str>,
     ) -> Result<Vec<usize>> {
-        let language = language.map(str::trim).filter(|l| !l.is_empty());
-        let category = category.map(str::trim).filter(|c| !c.is_empty());
+        let language = clean_opt(language);
+        let category = clean_opt(category);
         let mut picked = self.select(patterns)?;
         if language.is_none() && category.is_none() {
             return Ok(picked);
         }
-        picked.retain(|&i| {
-            let info = &self.slots[i].info;
-            language.is_none_or(|l| info.matches_language(l))
-                && category.is_none_or(|c| info.matches_category(c))
-        });
+        picked.retain(|&i| matches_facets(&self.slots[i].info, language, category));
         if picked.is_empty() {
             return Err(Error::Invalid(format!(
                 "no selected archive matches language {} and category {}; {}",
@@ -688,6 +847,81 @@ impl Library {
             )));
         }
         Ok(picked)
+    }
+
+    /// Resolve the target slot for an entry-addressed call: `zim://archive/path` or explicit
+    /// `archive`. Returns its slot index and whether `path` was a citation. A citation and
+    /// an explicit `archive` must agree.
+    pub(crate) fn target_slot(&self, archive: &str, path: &str) -> Result<(usize, bool)> {
+        let cited = path
+            .trim()
+            .strip_prefix("zim://")
+            .map(|s| s.split('/').next().unwrap_or(s));
+        let name = match cited {
+            Some(name) => name,
+            None if archive.is_empty() => {
+                return Err(Error::Invalid(
+                    "archive is required unless path is a zim:// citation \
+                     (take the archive name from list_archives or a search hit)"
+                        .into(),
+                ));
+            }
+            None => archive,
+        };
+        let idx = self
+            .slot_index(name)
+            .ok_or_else(|| Error::NoSuchArchive(name.to_string()))?;
+        if cited.is_some() && !archive.is_empty() && self.slot_index(archive) != Some(idx) {
+            return Err(Error::Invalid(format!(
+                "archive {archive:?} differs from the citation's archive {name:?}; \
+                 pass the citation alone or a matching archive"
+            )));
+        }
+        Ok((idx, cited.is_some()))
+    }
+
+    /// Resolve an `(archive, path)` pair to its slot, canonical entry, and `zim://` URI.
+    pub(crate) fn resolve_target(&self, archive: &str, path: &str) -> Result<ResolvedTarget<'_>> {
+        let (idx, is_citation) = self.target_slot(archive, path)?;
+        let slot = &self.slots[idx];
+        let resolved = slot.resolve_entry(path)?;
+        let uri = slot.uri(&resolved.path);
+        Ok(ResolvedTarget {
+            idx,
+            slot,
+            resolved,
+            uri,
+            is_citation,
+        })
+    }
+
+    /// Resolve and extract an article, rejecting image entries uniformly and falling back
+    /// to the directory entry title when the extracted document has none.
+    pub(crate) fn open_article(&self, archive: &str, path: &str) -> Result<OpenedArticle<'_>> {
+        let target = self.resolve_target(archive, path)?;
+        self.open_resolved_article(target)
+    }
+
+    pub(crate) fn open_resolved_article<'a>(
+        &self,
+        target: ResolvedTarget<'a>,
+    ) -> Result<OpenedArticle<'a>> {
+        if let Some(raw_mime) = target.slot.archive().mime_type(&target.resolved.dirent) {
+            let mime = mime_essence(raw_mime);
+            if mime.starts_with("image/") {
+                return Err(Error::Invalid(format!(
+                    "{} is an image ({raw_mime}), not an article; use read_image to look at it",
+                    target.resolved.path
+                )));
+            }
+        }
+        let doc = self.document(target.idx, &target.resolved.dirent)?;
+        let title = if doc.title.is_empty() {
+            target.resolved.dirent.title().to_string()
+        } else {
+            doc.title.clone()
+        };
+        Ok(OpenedArticle { target, doc, title })
     }
 
     /// `languages: eng, fra; categories: devdocs, wikipedia`, for error messages.
@@ -756,26 +990,8 @@ impl Library {
         let key = (slot_idx, dirent.index, cap.is_some());
         let slot = &self.slots[slot_idx];
         let prefix = slot.link_prefix();
-        let doc = match cap {
-            None => zimz_extract::extract(&slot.archive, dirent, slot.adapter, Some(&prefix))?,
-            Some(cap) => {
-                let data = slot.archive.item_data(dirent)?;
-                let mut end = cap.min(data.len());
-                // back up to a UTF-8 boundary (a continuation byte is 0b10xxxxxx)
-                while end > 0 && end < data.len() && (data[end] & 0xC0) == 0x80 {
-                    end -= 1;
-                }
-                let html = String::from_utf8_lossy(&data[..end]);
-                let opts = zimz_extract::RenderOptions {
-                    base_namespace: dirent.namespace,
-                    base_path: &dirent.path,
-                    new_scheme: slot.archive.uses_new_namespace_scheme(),
-                    link_prefix: Some(&prefix),
-                    image_sources: true,
-                };
-                zimz_extract::extract_html(&html, slot.adapter, Some(dirent.title()), &opts)
-            }
-        };
+        let doc =
+            zimz_extract::extract_capped(&slot.archive, dirent, slot.adapter, Some(&prefix), cap)?;
         let doc = Arc::new(doc);
         self.extract_cache.insert(key, doc.clone());
         Ok(doc)

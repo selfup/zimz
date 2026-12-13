@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::library::Library;
+use crate::library::{Library, mime_essence as essence};
 use crate::{Error, Result};
 
 /// Bytes `read_image` returns when the request names no `max_bytes`.
@@ -64,12 +64,6 @@ pub struct ImageResponse {
     pub data: Vec<u8>,
 }
 
-/// The media type of an entry without its parameters: `image/svg+xml; charset=utf-8; …`
-/// becomes `image/svg+xml`.
-fn essence(mime: &str) -> String {
-    mime.split(';').next().unwrap_or("").trim().to_lowercase()
-}
-
 /// What `read_image` can hand to a model, by media type.
 fn kind_of(mime: &str) -> Option<ImageKind> {
     match mime {
@@ -112,24 +106,22 @@ fn too_large(path: &str, size: u64, limit: usize) -> Error {
 
 impl Library {
     pub fn read_image(&self, req: &ImageRequest) -> Result<ImageResponse> {
-        let (idx, _) = self.target_slot(&req.archive, &req.path)?;
-        let slot = &self.slots()[idx];
-        let resolved = slot.resolve_entry(&req.path)?;
-        let archive = slot.archive();
-        let mime = essence(archive.mime_type(&resolved.dirent).unwrap_or(""));
-        let kind = kind_of(&mime).ok_or_else(|| unsupported(&resolved.path, &mime))?;
+        let target = self.resolve_target(&req.archive, &req.path)?;
+        let archive = target.slot.archive();
+        let mime = essence(archive.mime_type(&target.resolved.dirent).unwrap_or(""));
+        let kind = kind_of(&mime).ok_or_else(|| unsupported(&target.resolved.path, &mime))?;
         // The size is known without decoding the cluster, so an oversize image costs
         // nothing.
-        let size = archive.item_size(&resolved.dirent)?;
+        let size = archive.item_size(&target.resolved.dirent)?;
         let limit = effective_limit(req.max_bytes);
         if size > limit as u64 {
-            return Err(too_large(&resolved.path, size, limit));
+            return Err(too_large(&target.resolved.path, size, limit));
         }
-        let data = archive.item_data(&resolved.dirent)?.to_vec();
+        let data = archive.item_data(&target.resolved.dirent)?.to_vec();
         Ok(ImageResponse {
-            archive: slot.name().to_string(),
-            uri: slot.uri(&resolved.path),
-            path: resolved.path,
+            archive: target.slot.name().to_string(),
+            uri: target.uri,
+            path: target.resolved.path,
             mime,
             kind,
             bytes: data.len(),

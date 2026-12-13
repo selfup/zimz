@@ -17,8 +17,8 @@ use crate::cache::{
     ClusterCache, ClusterPool, DirentCache, Entry, Flights, LeadGuard, StreamedClusters,
 };
 use crate::cluster::{
-    ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, read_cluster,
-    read_cluster_blob, read_cluster_blob_size,
+    ClusterData, ClusterReadConfig, Compression, StreamedBlob, StreamedSize, missing_blob,
+    read_cluster, read_cluster_blob, read_cluster_blob_size,
 };
 use crate::dirent::{Dirent, DirentKind, REDIRECT_HOP_LIMIT, split_long_path};
 use crate::header::{HEADER_SIZE, Header};
@@ -788,9 +788,9 @@ impl Archive {
                 }
             },
         };
-        let (start, end) = data.blob_range(blob).ok_or_else(|| {
-            Error::corrupt(format!("blob {blob} does not exist in cluster {cluster}"))
-        })?;
+        let (start, end) = data
+            .blob_range(blob)
+            .ok_or_else(|| missing_blob(cluster, blob))?;
         if let Some(base) = data.direct_base() {
             let bytes = self.source.slice(base + start, (end - start) as usize)?;
             return Ok(Blob {
@@ -815,15 +815,11 @@ impl Archive {
     pub fn item_size(&self, dirent: &Dirent) -> Result<u64> {
         let (c, b) = dirent.location_or_err()?;
         if let Some(data) = self.clusters.get(c) {
-            return data
-                .blob_size(b)
-                .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")));
+            return data.blob_size(b).ok_or_else(|| missing_blob(c, b));
         }
         let _lead = match self.coalesce(c) {
             Coalesced::Cached(data) => {
-                return data.blob_size(b).ok_or_else(|| {
-                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
-                });
+                return data.blob_size(b).ok_or_else(|| missing_blob(c, b));
             }
             Coalesced::Decode(guard) => Some(guard),
             Coalesced::Retry => None,
@@ -837,9 +833,7 @@ impl Archive {
             }
             StreamedSize::Cluster(data) => {
                 let data = self.cache_cluster(data);
-                data.blob_size(b).ok_or_else(|| {
-                    Error::corrupt(format!("blob {b} does not exist in cluster {c}"))
-                })
+                data.blob_size(b).ok_or_else(|| missing_blob(c, b))
             }
         }
     }
@@ -854,9 +848,7 @@ impl Archive {
         let Some(base) = data.direct_base() else {
             return Ok(None);
         };
-        let (start, end) = data
-            .blob_range(b)
-            .ok_or_else(|| Error::corrupt(format!("blob {b} does not exist in cluster {c}")))?;
+        let (start, end) = data.blob_range(b).ok_or_else(|| missing_blob(c, b))?;
         Ok(Some(DirectAccess {
             offset: base + start,
             len: end - start,

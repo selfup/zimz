@@ -124,8 +124,7 @@ fn concurrent_blob_reads_decode_once() {
     let a = archive.clone();
     let got = together(12, move || a.blob(cluster, blob).unwrap().to_vec());
 
-    // one decode: `blob` peeks at the info byte, then `read_cluster` reads it again
-    assert_eq!(gate.reads.load(Ordering::SeqCst), 2);
+    assert_eq!(gate.reads.load(Ordering::SeqCst), 1);
     assert_eq!(archive.stats().cluster_decodes - decoded, 1);
     assert!(got.iter().all(|b| b == &got[0] && !b.is_empty()));
 }

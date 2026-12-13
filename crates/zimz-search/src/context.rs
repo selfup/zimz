@@ -14,7 +14,7 @@ use zimz_extract::Document;
 
 use crate::article::section_uri;
 use crate::library::Library;
-use crate::search::{ModeSelect, SearchRequest, normalise, split_phrases};
+use crate::search::{ModeSelect, SearchRequest, StemMatcher, normalise, split_phrases};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,16 +133,9 @@ fn best_excerpt(
     max_chars: usize,
     title_lookup: bool,
 ) -> Option<Pick> {
-    let end = doc.sections.first().map_or(doc.markdown.len(), |s| s.start);
-    let lead = (None, &doc.markdown[..end]);
-    let sections = doc.sections.iter().enumerate().map(|(i, section)| {
-        let end = doc
-            .sections
-            .get(i + 1)
-            .map_or(doc.markdown.len(), |s| s.start);
-        let md = &doc.markdown[section.start..end];
-        (Some(i), md.split_once('\n').map_or("", |(_, body)| body))
-    });
+    let lead = (None, doc.lead_markdown());
+    let sections =
+        (0..doc.sections.len()).map(|i| (Some(i), doc.own_section_body(i).unwrap_or_default()));
     let mut best = None;
     let mut best_score = (0, 0, 0);
     for (index, body) in std::iter::once(lead).chain(sections) {
@@ -221,13 +214,17 @@ pub fn render_markdown(response: &ContextResponse) -> String {
     out
 }
 
-type Picked = Result<Option<Excerpt>, String>;
+type Picked = Result<Option<(usize, Excerpt)>, String>;
 
 impl Library {
     /// Extract and cite one passage per hit in rank order. Empty documents are skipped.
-    fn pick_excerpts(&self, hits: &[crate::SearchHit], query: &str, per_hit: usize) -> Vec<Picked> {
-        let (query, _) = split_phrases(query);
-        let title_query = normalise(&query);
+    fn pick_excerpts(
+        &self,
+        hits: &[crate::SearchHit],
+        plain_query: &str,
+        per_hit: usize,
+    ) -> Vec<Picked> {
+        let title_query = normalise(plain_query);
         hits.par_iter()
             .map(|hit| {
                 let idx = self
@@ -240,12 +237,7 @@ impl Library {
                 let doc = self
                     .document_for_snippet(idx, &resolved.dirent)
                     .map_err(|e| format!("{}: {e}", hit.uri))?;
-                let analyzer = slot.analyzer();
-                let stems = analyzer.terms(&query);
-                let matcher = |word: &str| {
-                    let s = analyzer.terms(word);
-                    s.first().and_then(|w| stems.iter().position(|t| t == w))
-                };
+                let matcher = StemMatcher::new(slot.analyzer(), plain_query);
                 let title = if doc.title.is_empty() {
                     &hit.title
                 } else {
@@ -255,21 +247,28 @@ impl Library {
                     normalise(title) == title_query || normalise(&hit.title) == title_query;
                 let uri = slot.uri(&resolved.path);
                 Ok(
-                    best_excerpt(&doc, &matcher, per_hit, title_lookup).map(|p| {
-                        let section = p.section.map(|i| &doc.sections[i]);
-                        Excerpt {
-                            archive: hit.archive.clone(),
-                            path: resolved.path,
-                            title: title.clone(),
-                            uri: section
-                                .map_or_else(|| uri.clone(), |s| section_uri(&uri, &s.anchor)),
-                            section: section.map(|s| s.title.clone()),
-                            score: hit.score,
-                            chars: p.text.chars().count(),
-                            text: p.text,
-                            matched_terms: p.matched,
-                        }
-                    }),
+                    best_excerpt(&doc, &|w| matcher.match_word(w), per_hit, title_lookup).map(
+                        |p| {
+                            let section = p.section.map(|i| &doc.sections[i]);
+                            (
+                                idx,
+                                Excerpt {
+                                    archive: hit.archive.clone(),
+                                    path: resolved.path,
+                                    title: title.clone(),
+                                    uri: section.map_or_else(
+                                        || uri.clone(),
+                                        |s| section_uri(&uri, &s.anchor),
+                                    ),
+                                    section: section.map(|s| s.title.clone()),
+                                    score: hit.score,
+                                    chars: p.text.chars().count(),
+                                    text: p.text,
+                                    matched_terms: p.matched,
+                                },
+                            )
+                        },
+                    ),
                 )
             })
             .collect()
@@ -283,6 +282,7 @@ impl Library {
                 "query is empty; pass the question or topic in words".into(),
             ));
         }
+        let (plain_query, _) = split_phrases(&req.query);
         let max_hits = req.max_hits.clamp(1, 20);
         let budget = req.budget_chars;
         let per_hit = req.per_hit_chars.min(20_000).min(budget);
@@ -302,7 +302,7 @@ impl Library {
         let picks = if per_hit == 0 {
             Vec::new()
         } else {
-            self.pick_excerpts(&search.hits, &req.query, per_hit)
+            self.pick_excerpts(&search.hits, &plain_query, per_hit)
         };
         let n_picks = picks.len();
         let mut excerpts: Vec<Excerpt> = Vec::new();
@@ -313,7 +313,7 @@ impl Library {
                 break;
             }
             considered += 1;
-            let mut excerpt = match picked {
+            let (slot_idx, mut excerpt) = match picked {
                 Ok(Some(p)) => p,
                 Ok(None) => continue,
                 Err(w) => {
@@ -328,15 +328,8 @@ impl Library {
                 }
                 excerpt.text = trim_chars(&excerpt.text, remaining);
                 excerpt.chars = excerpt.text.chars().count();
-                let analyzer = self.get(&excerpt.archive)?.analyzer();
-                let stems = analyzer.terms(&req.query);
-                excerpt.matched_terms = matched_terms(&excerpt.text, &|word| {
-                    analyzer
-                        .terms(word)
-                        .first()
-                        .and_then(|w| stems.iter().position(|s| s == w))
-                })
-                .len();
+                let matcher = StemMatcher::new(self.slots()[slot_idx].analyzer(), &plain_query);
+                excerpt.matched_terms = matcher.matched_terms(&excerpt.text).len();
             }
             used += excerpt.chars;
             excerpts.push(excerpt);

@@ -20,9 +20,8 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use zimz_search::{
-    ArchiveInfo, ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest,
-    ImageKind, ImageRequest, ImageResponse, Library, LinksRequest, ScanFailure, SearchRequest,
-    SuggestRequest,
+    ArticleRequest, ContextRequest, Error, FindRequest, Format, HealthRequest, ImageKind,
+    ImageRequest, ImageResponse, Library, LinksRequest, SearchRequest, SuggestRequest,
 };
 
 use crate::{dto, render};
@@ -68,14 +67,6 @@ pub enum Detail {
     Brief,
     /// Every catalogue field.
     Full,
-}
-
-#[derive(Debug, Serialize, schemars::JsonSchema)]
-pub struct ListArchivesResponse {
-    pub archives: Vec<ArchiveInfo>,
-    pub count: usize,
-    /// Files that could not be opened when the library was scanned.
-    pub failures: Vec<ScanFailure>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -131,6 +122,10 @@ impl std::fmt::Debug for ZimServer {
     }
 }
 
+fn tool_error(msg: impl std::fmt::Display) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(format!("error: {msg}"))])
+}
+
 /// A tool result carrying both a text rendering and the structured JSON. Library errors
 /// (already turned into guidance by [`guide`]) become tool-level errors (`isError`) so the
 /// model can read and correct them.
@@ -156,9 +151,7 @@ fn respond_with<T, D: Serialize>(
             r.content = vec![ContentBlock::text(rendered)];
             Ok(r)
         }
-        Err(msg) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-            "error: {msg}"
-        ))])),
+        Err(msg) => Ok(tool_error(msg)),
     }
 }
 
@@ -358,29 +351,22 @@ impl ZimServer {
         .map_err(|e| McpError::internal_error(format!("worker failed: {e}"), None))
     }
 
-    fn list_archives_response(library: &Library, p: &ListArchivesParams) -> ListArchivesResponse {
-        let language = p
-            .language
-            .as_deref()
-            .map(str::trim)
-            .filter(|l| !l.is_empty());
-        let category = p
-            .category
-            .as_deref()
-            .map(str::trim)
-            .filter(|c| !c.is_empty());
-        let archives: Vec<ArchiveInfo> = library
-            .list(p.filter.as_deref())
-            .into_iter()
-            .filter(|a| language.is_none_or(|l| a.matches_language(l)))
-            .filter(|a| category.is_none_or(|c| a.matches_category(c)))
-            .cloned()
-            .collect();
-        ListArchivesResponse {
-            count: archives.len(),
-            archives,
-            failures: library.failures().to_vec(),
-        }
+    /// Run a library operation on the blocking pool, guide any error into a tool error,
+    /// render its text, and slim its structured payload via `dto`.
+    async fn run_tool<T, D>(
+        &self,
+        work: impl FnOnce(&Library) -> zimz_search::Result<T> + Send + 'static,
+        text: impl FnOnce(&T) -> String,
+        dto: impl FnOnce(T) -> D,
+    ) -> Result<CallToolResult, McpError>
+    where
+        T: Send + 'static,
+        D: Serialize,
+    {
+        let r = self
+            .blocking(move |lib| work(lib).map_err(|e| guide(lib, &e)))
+            .await?;
+        respond_with(r, text, dto)
     }
 }
 
@@ -407,7 +393,11 @@ impl ZimServer {
         let detail = p.detail;
         let (r, hint) = self
             .blocking(move |lib| {
-                let r = Self::list_archives_response(lib, &p);
+                let r = lib.list_archives(
+                    p.filter.as_deref(),
+                    p.language.as_deref(),
+                    p.category.as_deref(),
+                );
                 let hint = (r.count == 0).then(|| lib.facets_hint());
                 (r, hint)
             })
@@ -464,10 +454,12 @@ impl ZimServer {
         Parameters(mut req): Parameters<ArticleRequest>,
     ) -> Result<CallToolResult, McpError> {
         req.max_chars = req.max_chars.clamp(1, MAX_ARTICLE_CHARS);
-        let r = self
-            .blocking(move |lib| lib.read_article(&req).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond_with(r, render::article, dto::ArticleOut::from)
+        self.run_tool(
+            move |lib| lib.read_article(&req),
+            render::article,
+            dto::ArticleOut::from,
+        )
+        .await
     }
 
     #[tool(
@@ -481,10 +473,12 @@ impl ZimServer {
         &self,
         Parameters(req): Parameters<FindRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self
-            .blocking(move |lib| lib.find_in_article(&req).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond_with(r, render::find, dto::FindOut::from)
+        self.run_tool(
+            move |lib| lib.find_in_article(&req),
+            render::find,
+            dto::FindOut::from,
+        )
+        .await
     }
 
     #[tool(
@@ -498,10 +492,12 @@ impl ZimServer {
         &self,
         Parameters(p): Parameters<EntryParams>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self
-            .blocking(move |lib| lib.outline(&p.archive, &p.path).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond_with(r, render::outline, dto::OutlineOut::from)
+        self.run_tool(
+            move |lib| lib.outline(&p.archive, &p.path),
+            render::outline,
+            dto::OutlineOut::from,
+        )
+        .await
     }
 
     #[tool(
@@ -529,7 +525,7 @@ impl ZimServer {
                 result.content.push(block);
                 Ok(result)
             }
-            Err(msg) => respond::<ImageResponse>(Err(msg), render::image),
+            Err(msg) => Ok(tool_error(msg)),
         }
     }
 
@@ -544,10 +540,12 @@ impl ZimServer {
         &self,
         Parameters(req): Parameters<SuggestRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self
-            .blocking(move |lib| lib.suggest(&req).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond_with(r, render::suggest, dto::SuggestOut::from)
+        self.run_tool(
+            move |lib| lib.suggest(&req),
+            render::suggest,
+            dto::SuggestOut::from,
+        )
+        .await
     }
 
     #[tool(
@@ -588,10 +586,12 @@ impl ZimServer {
         &self,
         Parameters(req): Parameters<LinksRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let r = self
-            .blocking(move |lib| lib.links(&req).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond_with(r, render::links, dto::LinksOut::from)
+        self.run_tool(
+            move |lib| lib.links(&req),
+            render::links,
+            dto::LinksOut::from,
+        )
+        .await
     }
 
     #[tool(
@@ -606,14 +606,12 @@ impl ZimServer {
         Parameters(req): Parameters<HealthRequest>,
     ) -> Result<CallToolResult, McpError> {
         if req.verify == zimz_search::Verify::Full && !self.options.allow_full_verify {
-            return Ok(CallToolResult::error(vec![ContentBlock::text(
-                "error: `verify: full` is disabled on this transport (it reads whole archives); use `verify: quick`",
-            )]));
+            return Ok(tool_error(
+                "`verify: full` is disabled on this transport (it reads whole archives); use `verify: quick`",
+            ));
         }
-        let r = self
-            .blocking(move |lib| lib.health(&req).map_err(|e| guide(lib, &e)))
-            .await?;
-        respond(r, render::health)
+        self.run_tool(move |lib| lib.health(&req), render::health, |v| v)
+            .await
     }
 }
 

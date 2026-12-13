@@ -129,7 +129,6 @@ impl Adapter {
                 "#contentSub",
                 ".mw-indicators",
                 ".vector-toc",
-                ".mw-cite-backlink",
                 ".error",
                 "#References",
                 "#External_links",
@@ -298,6 +297,19 @@ fn read_string(archive: &Archive, ns: u8, path: &str) -> Result<Option<String>> 
     }
 }
 
+/// Slice `bytes` to at most `cap` bytes without splitting a multi-byte UTF-8 sequence.
+fn cap_utf8_bytes(bytes: &[u8], cap: Option<usize>) -> &[u8] {
+    let Some(cap) = cap else {
+        return bytes;
+    };
+    let mut end = cap.min(bytes.len());
+    // Back up past UTF-8 continuation bytes (`0b10xxxxxx`) to a character boundary.
+    while end > 0 && end < bytes.len() && (bytes[end] & 0xC0) == 0x80 {
+        end -= 1;
+    }
+    &bytes[..end]
+}
+
 /// Extract an entry. `link_prefix` becomes the prefix of internal link targets in the
 /// Markdown (e.g. `zim://wikipedia_en_all/`).
 pub fn extract(
@@ -305,6 +317,19 @@ pub fn extract(
     entry: &Dirent,
     adapter: Adapter,
     link_prefix: Option<&str>,
+) -> Result<Document> {
+    extract_capped(archive, entry, adapter, link_prefix, None)
+}
+
+/// Like [`extract`], truncating raw HTML/text source bytes to `max_source_bytes` (when
+/// `Some`) before parsing, while still honouring redirect resolution, MIME validation,
+/// and app-style scraper adapters.
+pub fn extract_capped(
+    archive: &Archive,
+    entry: &Dirent,
+    adapter: Adapter,
+    link_prefix: Option<&str>,
+    max_source_bytes: Option<usize>,
 ) -> Result<Document> {
     let resolved;
     let entry = if entry.is_redirect() {
@@ -316,7 +341,13 @@ pub fn extract(
     if !entry.is_item() {
         return Err(Error::Unsupported(entry.full_path(), "not an item".into()));
     }
-    let mime = archive.mime_type(entry).unwrap_or("").to_string();
+    let raw_mime = archive.mime_type(entry).unwrap_or("");
+    let mime = raw_mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let opts = RenderOptions {
         base_namespace: entry.namespace,
         base_path: &entry.path,
@@ -360,7 +391,7 @@ pub fn extract(
 
     if mime.starts_with("text/html") || mime.starts_with("application/xhtml") {
         let data = archive.item_data(entry)?;
-        let html = String::from_utf8_lossy(&data);
+        let html = String::from_utf8_lossy(cap_utf8_bytes(&data, max_source_bytes));
         let mut doc = extract_html(&html, adapter, Some(entry.title()), &opts);
         if doc.title.is_empty() {
             doc.title = entry.title().to_string();
@@ -368,7 +399,8 @@ pub fn extract(
         return Ok(doc);
     }
     if mime.starts_with("text/plain") || mime.starts_with("text/markdown") {
-        let text = String::from_utf8_lossy(&archive.item_data(entry)?).into_owned();
+        let data = archive.item_data(entry)?;
+        let text = String::from_utf8_lossy(cap_utf8_bytes(&data, max_source_bytes)).into_owned();
         return Ok(Document {
             title: entry.title().to_string(),
             word_count: word_count(&text),
@@ -380,7 +412,7 @@ pub fn extract(
             source_path: entry.path.clone(),
         });
     }
-    Err(Error::Unsupported(entry.full_path(), mime))
+    Err(Error::Unsupported(entry.full_path(), raw_mime.to_string()))
 }
 
 /// Level-2 sections of synthesized Markdown (`## ` lines).

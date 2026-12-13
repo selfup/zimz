@@ -23,14 +23,6 @@ const I_FIRST_BIT: u8 = 0x20;
 const ITEM_SIZE_MASK: u16 = 0x1fff;
 pub const MAX_KEY_LEN: usize = 255;
 
-/// Root-to-leaf descents ([`Cursor::find_entry`] calls) made by the current thread so far.
-/// A diagnostic for tests and profiling: each descent touches one block per tree level,
-/// which is what dominates a query that looks up many keys.
-#[doc(hidden)]
-pub fn descents() -> u64 {
-    crate::work::now().descents
-}
-
 fn read2(b: &[u8], at: usize) -> Result<usize> {
     match b.get(at..at + 2) {
         Some(s) => Ok(usize::from(u16::from_be_bytes([s[0], s[1]]))),
@@ -270,21 +262,32 @@ impl<'a> Cursor<'a> {
         self.find_entry(key)
     }
 
-    fn find_in_branch(p: &[u8], key: &[u8]) -> Result<usize> {
-        let mut i = DIR_START;
-        let mut j = Self::dir_end(p);
+    fn bisect_dir(
+        mut i: usize,
+        mut j: usize,
+        mut cmp_at: impl FnMut(usize) -> Result<std::cmp::Ordering>,
+    ) -> Result<(usize, bool)> {
+        let mut exact = false;
         while j - i > D2 {
             let k = i + ((j - i) / (D2 * 2)) * D2;
-            let item = branch_item(p, k)?;
-            match compare(key, 1, item.key, item.component) {
+            match cmp_at(k)? {
                 std::cmp::Ordering::Less => j = k,
                 std::cmp::Ordering::Greater => i = k,
                 std::cmp::Ordering::Equal => {
                     i = k;
+                    exact = true;
                     break;
                 }
             }
         }
+        Ok((i, exact))
+    }
+
+    fn find_in_branch(p: &[u8], key: &[u8]) -> Result<usize> {
+        let (i, _) = Self::bisect_dir(DIR_START, Self::dir_end(p), |k| {
+            let item = branch_item(p, k)?;
+            Ok(compare(key, 1, item.key, item.component))
+        })?;
         Ok(i)
     }
 
@@ -361,22 +364,11 @@ impl<'a> Cursor<'a> {
 
     /// Bisect between `i` (at or below `key`, or the sentinel before the first item) and
     /// `j` (above it, or the end of the directory).
-    fn bisect_leaf(p: &[u8], key: &[u8], mut i: usize, mut j: usize) -> Result<(usize, bool)> {
-        let mut exact = false;
-        while j - i > D2 {
-            let k = i + ((j - i) / (D2 * 2)) * D2;
+    fn bisect_leaf(p: &[u8], key: &[u8], i: usize, j: usize) -> Result<(usize, bool)> {
+        Self::bisect_dir(i, j, |k| {
             let item = leaf_item(p, k)?;
-            match compare(key, 1, item.key, item.component) {
-                std::cmp::Ordering::Less => j = k,
-                std::cmp::Ordering::Greater => i = k,
-                std::cmp::Ordering::Equal => {
-                    i = k;
-                    exact = true;
-                    break;
-                }
-            }
-        }
-        Ok((i, exact))
+            Ok(compare(key, 1, item.key, item.component))
+        })
     }
 
     /// Advance one item at level `j` (`GlassTable::next_default`).

@@ -426,7 +426,6 @@ impl Renderer<'_> {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     fn render_element(&mut self, el: ElementRef<'_>) {
         let name = el.value().name();
         if is_skipped(name) || attr(&el, "hidden").is_some() {
@@ -434,43 +433,7 @@ impl Renderer<'_> {
         }
         match name {
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                let level = name.as_bytes()[1] - b'0';
-                let title = self.capture(el);
-                if title.is_empty() {
-                    return;
-                }
-                self.ensure_blank_line();
-                let start = self.out.len();
-                self.start_line();
-                if self.md {
-                    for _ in 0..level {
-                        self.out.push('#');
-                    }
-                    self.out.push(' ');
-                }
-                self.out.push_str(&title);
-                self.out.push('\n');
-                if !self.md {
-                    self.out.push('\n');
-                }
-                if self.record {
-                    self.sections.push(Section {
-                        level,
-                        title,
-                        anchor: attr(&el, "id")
-                            .filter(|id| !id.is_empty())
-                            .or_else(|| {
-                                el.descendants()
-                                    .filter_map(ElementRef::wrap)
-                                    .find(|e| has_class(e, "mw-headline"))
-                                    .and_then(|e| attr(&e, "id"))
-                            })
-                            .unwrap_or_default()
-                            .to_owned(),
-                        start,
-                        end: 0,
-                    });
-                }
+                self.render_heading(el, name.as_bytes()[1] - b'0');
             }
             "br" => self.out.push('\n'),
             "hr" => {
@@ -480,47 +443,7 @@ impl Renderer<'_> {
                     self.out.push_str("---\n\n");
                 }
             }
-            "pre" => {
-                let text = el.text().collect::<String>();
-                let text = text.trim_matches('\n');
-                if text.trim().is_empty() {
-                    return;
-                }
-                let lang = el
-                    .select(code_selector())
-                    .next()
-                    .and_then(|c| {
-                        c.value()
-                            .classes()
-                            .find(|c| c.starts_with("language-"))
-                            .map(|c| c["language-".len()..].to_string())
-                    })
-                    .or_else(|| {
-                        el.value()
-                            .classes()
-                            .find(|c| c.starts_with("language-"))
-                            .map(|c| c["language-".len()..].to_string())
-                    })
-                    .unwrap_or_default();
-                self.ensure_blank_line();
-                let prefix = self.line_prefix();
-                if self.md {
-                    self.out.push_str(&prefix);
-                    self.out.push_str("```");
-                    self.out.push_str(&lang);
-                    self.out.push('\n');
-                }
-                for line in text.lines() {
-                    self.out.push_str(&prefix);
-                    self.out.push_str(line.trim_end());
-                    self.out.push('\n');
-                }
-                if self.md {
-                    self.out.push_str(&prefix);
-                    self.out.push_str("```\n");
-                }
-                self.out.push('\n');
-            }
+            "pre" => self.render_pre(el),
             "blockquote" => {
                 self.ensure_blank_line();
                 self.blockquote_depth += 1;
@@ -528,156 +451,18 @@ impl Renderer<'_> {
                 self.blockquote_depth -= 1;
                 self.ensure_blank_line();
             }
-            "ul" | "ol" => {
-                if self.list_stack.is_empty() {
-                    self.ensure_blank_line();
-                } else {
-                    self.ensure_newline();
-                }
-                let start: u32 = attr(&el, "start").and_then(|s| s.parse().ok()).unwrap_or(1);
-                self.list_stack
-                    .push(if name == "ol" { Some(start) } else { None });
-                for child in el.children() {
-                    if let Some(li) = ElementRef::wrap(child) {
-                        if li.value().name() == "li" {
-                            self.render_list_item(li);
-                        } else {
-                            self.render_element(li);
-                        }
-                    }
-                }
-                self.list_stack.pop();
-                if self.list_stack.is_empty() {
-                    self.ensure_blank_line();
-                }
-            }
+            "ul" | "ol" => self.render_list(el, name == "ol"),
             "li" => self.render_list_item(el),
             "dl" => {
                 self.ensure_blank_line();
                 self.render_children(el);
                 self.ensure_blank_line();
             }
-            "dt" => {
-                let inner = self.capture(el);
-                if inner.is_empty() {
-                    return;
-                }
-                self.ensure_newline();
-                self.start_line();
-                if self.md {
-                    self.out.push_str("**");
-                    self.out.push_str(&inner);
-                    self.out.push_str("**\n");
-                } else {
-                    self.out.push_str(&inner);
-                    self.out.push('\n');
-                }
-            }
-            "dd" => {
-                let inner = self.capture(el);
-                if inner.is_empty() {
-                    return;
-                }
-                self.ensure_newline();
-                self.start_line();
-                for (i, line) in inner.lines().enumerate() {
-                    if i > 0 {
-                        self.out.push('\n');
-                        self.start_line();
-                    }
-                    if self.md {
-                        self.out.push_str("  ");
-                    }
-                    self.out.push_str(line);
-                }
-                self.out.push('\n');
-            }
+            "dt" => self.render_dt(el),
+            "dd" => self.render_dd(el),
             "table" => self.render_table(el),
-            "img" => {
-                let alt = attr(&el, "alt").map_or("", str::trim);
-                let is_math_fallback = is_math_fallback_image(el);
-                // Plain text has no destinations; Markdown links the pictures it can.
-                let target = if self.md {
-                    self.image_target(el, is_math_fallback)
-                } else {
-                    None
-                };
-                // A picture without alt text is still worth a link when it can be
-                // fetched: captions and surrounding text rarely say what it shows.
-                let linkable = target.is_some() && !is_icon(el);
-                if (alt.is_empty() && !linkable) || redundant_math_image(el, is_math_fallback) {
-                    return;
-                }
-                self.start_line();
-                if self.md {
-                    self.out.push_str("![");
-                    self.out.push_str(alt);
-                    self.out.push(']');
-                    if let Some((namespace, path)) = target {
-                        self.out.push('(');
-                        self.write_internal_destination(namespace, &path, None);
-                        self.out.push(')');
-                    }
-                } else {
-                    self.out.push_str(alt);
-                }
-            }
-            "a" => {
-                let target = attr(&el, "href")
-                    .and_then(|h| resolve_href(self.opts.base_namespace, self.opts.base_path, h));
-                if contains_block(el) {
-                    if self.record
-                        && let Some(t) = target
-                    {
-                        self.links.push(Link {
-                            text: Self::plain_text(el),
-                            target: t,
-                        });
-                    }
-                    self.render_children(el);
-                    return;
-                }
-                let inner = self.capture(el);
-                if inner.is_empty() {
-                    return;
-                }
-                self.start_line();
-                match (&target, self.md) {
-                    (Some(t), true) => {
-                        self.out.push('[');
-                        self.out.push_str(&inner);
-                        self.out.push_str("](");
-                        match t {
-                            LinkTarget::Internal {
-                                namespace,
-                                path,
-                                fragment,
-                            } => {
-                                self.write_internal_destination(
-                                    *namespace,
-                                    path,
-                                    fragment.as_deref(),
-                                );
-                            }
-                            LinkTarget::External(u) => push_destination(&mut self.out, u),
-                            LinkTarget::Anchor(f) => {
-                                self.out.push('#');
-                                let _ = write!(self.out, "{}", uri_component(f));
-                            }
-                        }
-                        self.out.push(')');
-                    }
-                    _ => self.out.push_str(&inner),
-                }
-                if self.record
-                    && let Some(t) = target
-                {
-                    self.links.push(Link {
-                        text: Self::plain_text(el),
-                        target: t,
-                    });
-                }
-            }
+            "img" => self.render_image(el),
+            "a" => self.render_link(el),
             "strong" | "b" => self.inline_wrap(el, "**", "**"),
             "em" | "i" | "cite" | "dfn" | "var" => self.inline_wrap(el, "*", "*"),
             "s" | "del" | "strike" => self.inline_wrap(el, "~~", "~~"),
@@ -698,37 +483,11 @@ impl Renderer<'_> {
             "summary" => {
                 if contains_block(el) {
                     self.render_children(el);
-                    return;
-                }
-                let inner = self.capture(el);
-                if !inner.is_empty() {
-                    self.ensure_blank_line();
-                    self.start_line();
-                    if self.md {
-                        self.out.push_str("**");
-                        self.out.push_str(&inner);
-                        self.out.push_str("**\n\n");
-                    } else {
-                        self.out.push_str(&inner);
-                        self.out.push_str("\n\n");
-                    }
+                } else {
+                    self.render_wrapped_block(el, "**");
                 }
             }
-            "figcaption" | "caption" => {
-                let inner = self.capture(el);
-                if !inner.is_empty() {
-                    self.ensure_blank_line();
-                    self.start_line();
-                    if self.md {
-                        self.out.push('*');
-                        self.out.push_str(&inner);
-                        self.out.push_str("*\n\n");
-                    } else {
-                        self.out.push_str(&inner);
-                        self.out.push_str("\n\n");
-                    }
-                }
-            }
+            "figcaption" | "caption" => self.render_wrapped_block(el, "*"),
             "tr" | "td" | "th" | "thead" | "tbody" | "tfoot" => {
                 // stray table parts outside a table: render inline
                 self.render_children(el);
@@ -742,38 +501,273 @@ impl Renderer<'_> {
         }
     }
 
+    fn render_heading(&mut self, el: ElementRef<'_>, level: u8) {
+        let title = self.capture(el);
+        if title.is_empty() {
+            return;
+        }
+        self.ensure_blank_line();
+        let start = self.out.len();
+        self.start_line();
+        if self.md {
+            for _ in 0..level {
+                self.out.push('#');
+            }
+            self.out.push(' ');
+        }
+        self.out.push_str(&title);
+        self.out.push('\n');
+        if !self.md {
+            self.out.push('\n');
+        }
+        if self.record {
+            self.sections.push(Section {
+                level,
+                title,
+                anchor: attr(&el, "id")
+                    .filter(|id| !id.is_empty())
+                    .or_else(|| {
+                        el.descendants()
+                            .filter_map(ElementRef::wrap)
+                            .find(|e| has_class(e, "mw-headline"))
+                            .and_then(|e| attr(&e, "id"))
+                    })
+                    .unwrap_or_default()
+                    .to_owned(),
+                start,
+                end: 0,
+            });
+        }
+    }
+
+    fn render_pre(&mut self, el: ElementRef<'_>) {
+        fn code_lang(node: ElementRef<'_>) -> Option<&str> {
+            node.value()
+                .classes()
+                .find_map(|c| c.strip_prefix("language-"))
+        }
+        let text = el.text().collect::<String>();
+        let text = text.trim_matches('\n');
+        if text.trim().is_empty() {
+            return;
+        }
+        let lang = el
+            .select(code_selector())
+            .next()
+            .and_then(code_lang)
+            .or_else(|| code_lang(el))
+            .unwrap_or("");
+        self.ensure_blank_line();
+        let prefix = self.line_prefix();
+        if self.md {
+            self.out.push_str(&prefix);
+            self.out.push_str("```");
+            self.out.push_str(lang);
+            self.out.push('\n');
+        }
+        for line in text.lines() {
+            self.out.push_str(&prefix);
+            self.out.push_str(line.trim_end());
+            self.out.push('\n');
+        }
+        if self.md {
+            self.out.push_str(&prefix);
+            self.out.push_str("```\n");
+        }
+        self.out.push('\n');
+    }
+
+    fn render_list(&mut self, el: ElementRef<'_>, ordered: bool) {
+        if self.list_stack.is_empty() {
+            self.ensure_blank_line();
+        } else {
+            self.ensure_newline();
+        }
+        let start: u32 = attr(&el, "start").and_then(|s| s.parse().ok()).unwrap_or(1);
+        self.list_stack
+            .push(if ordered { Some(start) } else { None });
+        for child in el.children() {
+            if let Some(li) = ElementRef::wrap(child) {
+                if li.value().name() == "li" {
+                    self.render_list_item(li);
+                } else {
+                    self.render_element(li);
+                }
+            }
+        }
+        self.list_stack.pop();
+        if self.list_stack.is_empty() {
+            self.ensure_blank_line();
+        }
+    }
+
+    fn render_dt(&mut self, el: ElementRef<'_>) {
+        let inner = self.capture(el);
+        if inner.is_empty() {
+            return;
+        }
+        self.ensure_newline();
+        self.start_line();
+        if self.md {
+            self.out.push_str("**");
+            self.out.push_str(&inner);
+            self.out.push_str("**\n");
+        } else {
+            self.out.push_str(&inner);
+            self.out.push('\n');
+        }
+    }
+
+    fn render_dd(&mut self, el: ElementRef<'_>) {
+        let inner = self.capture(el);
+        if inner.is_empty() {
+            return;
+        }
+        self.ensure_newline();
+        self.start_line();
+        for (i, line) in inner.lines().enumerate() {
+            if i > 0 {
+                self.out.push('\n');
+                self.start_line();
+            }
+            if self.md {
+                self.out.push_str("  ");
+            }
+            self.out.push_str(line);
+        }
+        self.out.push('\n');
+    }
+
+    fn render_image(&mut self, el: ElementRef<'_>) {
+        let alt = attr(&el, "alt").map_or("", str::trim);
+        let is_math_fallback = is_math_fallback_image(el);
+        // Plain text has no destinations; Markdown links the pictures it can.
+        let target = if self.md {
+            self.image_target(el, is_math_fallback)
+        } else {
+            None
+        };
+        // A picture without alt text is still worth a link when it can be
+        // fetched: captions and surrounding text rarely say what it shows.
+        let linkable = target.is_some() && !is_icon(el);
+        if (alt.is_empty() && !linkable) || redundant_math_image(el, is_math_fallback) {
+            return;
+        }
+        self.start_line();
+        if self.md {
+            self.out.push_str("![");
+            self.out.push_str(alt);
+            self.out.push(']');
+            if let Some((namespace, path)) = target {
+                self.out.push('(');
+                self.write_internal_destination(namespace, &path, None);
+                self.out.push(')');
+            }
+        } else {
+            self.out.push_str(alt);
+        }
+    }
+
+    fn render_link(&mut self, el: ElementRef<'_>) {
+        let target = attr(&el, "href")
+            .and_then(|h| resolve_href(self.opts.base_namespace, self.opts.base_path, h));
+        if contains_block(el) {
+            if self.record
+                && let Some(t) = target
+            {
+                self.links.push(Link {
+                    text: Self::plain_text(el),
+                    target: t,
+                });
+            }
+            self.render_children(el);
+            return;
+        }
+        let inner = self.capture(el);
+        if inner.is_empty() {
+            return;
+        }
+        self.start_line();
+        match (&target, self.md) {
+            (Some(t), true) => {
+                self.out.push('[');
+                self.out.push_str(&inner);
+                self.out.push_str("](");
+                match t {
+                    LinkTarget::Internal {
+                        namespace,
+                        path,
+                        fragment,
+                    } => {
+                        self.write_internal_destination(*namespace, path, fragment.as_deref());
+                    }
+                    LinkTarget::External(u) => push_destination(&mut self.out, u),
+                    LinkTarget::Anchor(f) => {
+                        self.out.push('#');
+                        let _ = write!(self.out, "{}", uri_component(f));
+                    }
+                }
+                self.out.push(')');
+            }
+            _ => self.out.push_str(&inner),
+        }
+        if self.record
+            && let Some(t) = target
+        {
+            self.links.push(Link {
+                text: Self::plain_text(el),
+                target: t,
+            });
+        }
+    }
+
+    fn render_wrapped_block(&mut self, el: ElementRef<'_>, delim: &str) {
+        let inner = self.capture(el);
+        if inner.is_empty() {
+            return;
+        }
+        self.ensure_blank_line();
+        self.start_line();
+        if self.md {
+            self.out.push_str(delim);
+            self.out.push_str(&inner);
+            self.out.push_str(delim);
+            self.out.push_str("\n\n");
+        } else {
+            self.out.push_str(&inner);
+            self.out.push_str("\n\n");
+        }
+    }
+
     fn render_list_item(&mut self, li: ElementRef<'_>) {
         let depth = self.list_stack.len().saturating_sub(1);
-        let marker = match self.list_stack.last_mut() {
+        let ordered_num = match self.list_stack.last_mut() {
             Some(Some(n)) => {
-                let m = format!("{n}. ");
+                let current = *n;
                 *n += 1;
-                m
+                Some(current)
             }
-            _ => "- ".to_string(),
+            _ => None,
         };
         self.ensure_newline();
+        let line_start = self.out.len();
         self.start_line();
         for _ in 0..depth {
             self.out.push_str("  ");
         }
-        if self.md || depth > 0 {
-            self.out.push_str(&marker);
+        if let Some(n) = ordered_num
+            && (self.md || depth > 0)
+        {
+            let _ = write!(self.out, "{n}. ");
         } else {
             self.out.push_str("- ");
         }
         let before = self.out.len();
         self.render_children(li);
         if self.out.len() == before {
-            // empty item
-            self.out.truncate(before);
-            self.out.truncate(
-                self.out
-                    .trim_end_matches(|c: char| {
-                        c == ' ' || c == '-' || c == '.' || c.is_ascii_digit()
-                    })
-                    .len(),
-            );
+            // empty item: drop the blockquote prefix, indentation, and marker cleanly
+            self.out.truncate(line_start);
+            return;
         }
         self.ensure_newline();
     }
@@ -810,9 +804,7 @@ impl Renderer<'_> {
             }
         }
         // infobox-style tables (one label + one value per row) read better as a list
-        let infobox = has_class(&table, "infobox")
-            || has_class(&table, "wikitable-infobox")
-            || attr(&table, "class").is_some_and(|c| c.contains("infobox"));
+        let infobox = attr(&table, "class").is_some_and(|c| c.contains("infobox"));
         let mut header_done = false;
         for row in rows {
             let cells: Vec<ElementRef<'_>> = row
@@ -836,24 +828,30 @@ impl Renderer<'_> {
                         let _ = writeln!(self.out, "{}: {}", texts[0], texts[1]);
                     }
                 } else {
-                    let joined = texts
-                        .iter()
-                        .filter(|t| !t.is_empty())
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(" — ");
                     if self.md {
-                        let _ = writeln!(self.out, "- {joined}");
-                    } else {
-                        let _ = writeln!(self.out, "{joined}");
+                        self.out.push_str("- ");
                     }
+                    let mut first = true;
+                    for t in texts.iter().filter(|t| !t.is_empty()) {
+                        if !first {
+                            self.out.push_str(" — ");
+                        }
+                        self.out.push_str(t);
+                        first = false;
+                    }
+                    self.out.push('\n');
                 }
                 continue;
             }
             self.start_line();
             if self.md {
                 self.out.push_str("| ");
-                self.out.push_str(&texts.join(" | "));
+                for (i, t) in texts.iter().enumerate() {
+                    if i > 0 {
+                        self.out.push_str(" | ");
+                    }
+                    self.out.push_str(t);
+                }
                 self.out.push_str(" |\n");
                 if !header_done {
                     self.start_line();
@@ -864,7 +862,12 @@ impl Renderer<'_> {
                     self.out.push('\n');
                 }
             } else {
-                self.out.push_str(&texts.join(" | "));
+                for (i, t) in texts.iter().enumerate() {
+                    if i > 0 {
+                        self.out.push_str(" | ");
+                    }
+                    self.out.push_str(t);
+                }
                 self.out.push('\n');
             }
             header_done = true;

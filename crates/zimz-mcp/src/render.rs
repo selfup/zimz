@@ -8,13 +8,11 @@ use std::fmt::Write as _;
 
 use zimz_search::{
     ArticleResponse, ContextResponse, FindResponse, HealthResponse, ImageKind, ImageResponse,
-    LinksResponse, OutlineResponse, SearchResponse, SuggestResponse,
+    LinksResponse, ListArchivesResponse, OutlineResponse, SearchResponse, SuggestResponse,
 };
 
-use crate::server::ListArchivesResponse;
-
 #[allow(clippy::cast_precision_loss)]
-fn human(bytes: u64) -> String {
+pub fn human_bytes(bytes: u64, decimals: usize) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut v = bytes as f64;
     let mut i = 0;
@@ -25,8 +23,12 @@ fn human(bytes: u64) -> String {
     if i == 0 {
         format!("{bytes} B")
     } else {
-        format!("{v:.1} {}", UNITS[i])
+        format!("{v:.decimals$} {}", UNITS[i])
     }
+}
+
+fn human(bytes: u64) -> String {
+    human_bytes(bytes, 1)
 }
 
 fn warnings(out: &mut String, warnings: &[String]) {

@@ -8,11 +8,9 @@
 
 use serde::Serialize;
 use zimz_search::{
-    ArchiveInfo, ArticleResponse, ContextResponse, FindResponse, LinksResponse, Mode,
-    OutlineResponse, Passage, SearchResponse, SuggestResponse,
+    ArchiveInfo, ArticleResponse, ContextResponse, FindResponse, LinksResponse,
+    ListArchivesResponse, Mode, OutlineResponse, Passage, SearchResponse, SuggestResponse,
 };
-
-use crate::server::ListArchivesResponse;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` signature
 fn is_false(b: &bool) -> bool {
@@ -97,62 +95,71 @@ pub struct ArchiveOut {
 
 impl ArchiveOut {
     fn new(a: ArchiveInfo, full: bool) -> Self {
-        let mut out = Self {
-            name: a.name,
-            title: a.title,
-            language: a.language,
-            category: a.category,
-            date: a.date,
-            article_count: a.article_count,
-            size_bytes: a.size_bytes,
-            search_mode: a.search_mode,
-            description: a.description.map(|d| {
-                if full {
-                    d
-                } else {
-                    truncated(d, BRIEF_DESCRIPTION_CHARS)
-                }
-            }),
-            file: None,
-            uuid: None,
-            creator: None,
-            publisher: None,
-            flavour: None,
-            scraper: None,
-            tags: None,
-            entry_count: None,
-            media_count: None,
-            html_count: None,
-            has_fulltext_index: None,
-            has_title_index: None,
-            fulltext_docs: None,
-            title_docs: None,
-            priority: None,
-            main_page: None,
-            zim_version: None,
-            adapter: None,
-        };
-        if full {
-            out.file = Some(a.file);
-            out.uuid = Some(a.uuid);
-            out.creator = a.creator;
-            out.publisher = a.publisher;
-            out.flavour = a.flavour;
-            out.scraper = a.scraper;
-            out.tags = Some(a.tags);
-            out.entry_count = Some(a.entry_count);
-            out.media_count = Some(a.media_count);
-            out.html_count = a.html_count;
-            out.has_fulltext_index = Some(a.has_fulltext_index);
-            out.has_title_index = Some(a.has_title_index);
-            out.fulltext_docs = a.fulltext_docs;
-            out.title_docs = a.title_docs;
-            out.priority = Some(a.priority);
-            out.main_page = a.main_page;
-            out.zim_version = Some(a.zim_version);
-            out.adapter = Some(a.adapter);
+        let ArchiveInfo {
+            name,
+            file,
+            uuid,
+            title,
+            description,
+            language,
+            creator,
+            publisher,
+            date,
+            flavour,
+            scraper,
+            category,
+            tags,
+            entry_count,
+            article_count,
+            media_count,
+            html_count,
+            size_bytes,
+            has_fulltext_index,
+            has_title_index,
+            fulltext_docs,
+            title_docs,
+            search_mode,
+            priority,
+            main_page,
+            zim_version,
+            adapter,
+        } = a;
+        let description = description.map(|d| {
+            if full {
+                d
+            } else {
+                truncated(d, BRIEF_DESCRIPTION_CHARS)
+            }
+        });
+        Self {
+            name,
+            title,
+            language,
+            category,
+            date,
+            article_count,
+            size_bytes,
+            search_mode,
+            description,
+            file: full.then_some(file),
+            uuid: full.then_some(uuid),
+            creator: full.then_some(creator).flatten(),
+            publisher: full.then_some(publisher).flatten(),
+            flavour: full.then_some(flavour).flatten(),
+            scraper: full.then_some(scraper).flatten(),
+            tags: full.then_some(tags),
+            entry_count: full.then_some(entry_count),
+            media_count: full.then_some(media_count),
+            html_count: full.then_some(html_count).flatten(),
+            has_fulltext_index: full.then_some(has_fulltext_index),
+            has_title_index: full.then_some(has_title_index),
+            fulltext_docs: full.then_some(fulltext_docs).flatten(),
+            title_docs: full.then_some(title_docs).flatten(),
+            priority: full.then_some(priority),
+            main_page: full.then_some(main_page).flatten(),
+            zim_version: full.then_some(zim_version),
+            adapter: full.then_some(adapter),
         }
-        out
     }
 }
 

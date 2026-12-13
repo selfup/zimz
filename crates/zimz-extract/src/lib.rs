@@ -15,7 +15,7 @@ pub mod render;
 pub mod snippet;
 pub mod vtt;
 
-pub use adapter::{Adapter, detect_adapter, extract, extract_html};
+pub use adapter::{Adapter, detect_adapter, extract, extract_capped, extract_html};
 pub use document::{Document, Link, OutlineEntry, Section};
 pub use error::{Error, Result};
 pub use links::LinkTarget;
