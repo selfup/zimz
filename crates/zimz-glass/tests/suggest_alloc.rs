@@ -37,14 +37,14 @@ const fn budget(query: &'static str, allocs: u64, bytes: u64, peak: u64) -> Budg
 }
 
 const BUDGETS: &[Budget] = &[
-    budget("c", 2_300, 690_000, 320_000),
-    budget("carbon", 950, 130_000, 42_000),
-    budget("climate", 1_700, 375_000, 146_000),
-    budget("climate change", 1_100, 205_000, 76_000),
-    budget("climate change in", 1_950, 255_000, 80_000),
-    budget("sea l", 1_150, 158_000, 62_000),
-    budget("the", 400, 128_000, 72_000),
-    budget("xyzzy", 32, 512, 512),
+    budget("c", 2_150, 550_000, 320_000),
+    budget("carbon", 450, 125_000, 50_000),
+    budget("climate", 660, 350_000, 146_000),
+    budget("climate change", 470, 195_000, 76_000),
+    budget("climate change in", 1_280, 215_000, 90_000),
+    budget("sea l", 1_080, 105_000, 46_000),
+    budget("the", 310, 130_000, 72_000),
+    budget("xyzzy", 20, 400, 250),
 ];
 
 #[test]

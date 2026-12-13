@@ -144,10 +144,13 @@ fn suggestions_are_unchanged() {
 ///   candidate, one descent per eight matches. Candidates are visited in docid order and
 ///   position keys sort by term then docid, so lookups for one term land in the same leaf
 ///   blocks and must not each descend from the root;
-/// - three per returned hit (title, redirect target, document data).
+/// - the ranking reads each hit's title and redirect target through value readers that
+///   walk a value chunk once and only look up the next chunk when a document is past its
+///   end, so a window of hits costs a fraction of a descent per hit, plus one descent for
+///   the document data of each hit that is returned.
 fn budget(query: &str, total: u32, offset: usize, limit: usize) -> u64 {
     let words = query.split_whitespace().count().max(1) as u64;
-    128 + (words + 1) * u64::from(total) / 8 + 3 * (offset + limit) as u64
+    128 + (words + 1) * u64::from(total) / 8 + (offset + limit) as u64 / 2 + 2 * limit as u64
 }
 
 fn work_json(w: Work) -> Value {

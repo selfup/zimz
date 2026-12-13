@@ -3,11 +3,13 @@
 
 //! [`GlassDb`]: an opened single-file glass database.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BinaryHeap};
 
 use crate::pack::{Reader, push_uint, push_uint_preserving_sort};
 use crate::postlist::{PostList, make_key, parse_key};
-use crate::table::Cursor;
+use crate::table::{Cursor, MAX_KEY_LEN};
 use crate::version::{TableKind, VersionBlock};
 use crate::{Error, Result};
 
@@ -179,54 +181,17 @@ impl<'a> GlassDb<'a> {
             .map(|v| String::from_utf8_lossy(&v).into_owned()))
     }
 
-    /// A document's value in `slot` (stored in value chunks of the POSTLIST table).
+    /// A document's value in `slot` (stored in value chunks of the POSTLIST table). To
+    /// read the same slot for many documents use [`GlassDb::value_reader`], which keeps
+    /// its place instead of descending from the root every time.
     pub fn value(&self, did: u32, slot: u32) -> Result<Option<Vec<u8>>> {
-        let mut key = b"\x00\xd8".to_vec();
-        push_uint(&mut key, u64::from(slot));
-        push_uint_preserving_sort(&mut key, u64::from(did));
-        let mut cursor = self.cursor(TableKind::PostList);
-        let exact = cursor.find_entry(&key)?;
-        if cursor.after_end() {
-            return Ok(None);
-        }
-        let first_did = if exact {
-            did
-        } else {
-            let k = cursor.key()?;
-            if k.len() < 2 || k[0] != 0 || k[1] != 0xd8 {
-                return Ok(None);
-            }
-            let mut r = Reader { data: k, pos: 2 };
-            if r.u32()? != slot {
-                return Ok(None);
-            }
-            let fd = u32::try_from(r.uint_preserving_sort()?)
-                .map_err(|_| Error::corrupt("bad value chunk key"))?;
-            if !r.at_end() {
-                return Err(Error::corrupt("bad value chunk key"));
-            }
-            fd
-        };
-        let chunk = cursor.tag()?;
-        let mut r = Reader::new(&chunk);
-        let mut cur = first_did;
-        let mut value = r.string()?;
-        while cur < did {
-            if r.at_end() {
-                return Ok(None);
-            }
-            let delta = r.u32()?;
-            cur = cur
-                .checked_add(delta)
-                .and_then(|d| d.checked_add(1))
-                .ok_or_else(|| Error::corrupt("docid overflow in value chunk"))?;
-            value = r.string()?;
-        }
-        Ok(if cur == did {
-            Some(value.to_vec())
-        } else {
-            None
-        })
+        Ok(self.value_reader(slot).get(did)?.map(<[u8]>::to_vec))
+    }
+
+    /// A reader for one value slot, cheap for documents asked for in roughly increasing
+    /// order.
+    pub fn value_reader(&self, slot: u32) -> ValueReader<'a> {
+        ValueReader::new(self.cursor(TableKind::PostList), slot)
     }
 
     pub fn value_string(&self, did: u32, slot: u32) -> Result<Option<String>> {
@@ -265,6 +230,195 @@ impl<'a> GlassDb<'a> {
             state: IterState::Start,
         }
     }
+
+    /// The `k` most frequent terms starting with `prefix` (ties broken by byte order),
+    /// most frequent first. When the prefix has `k` terms or fewer they are all returned,
+    /// in byte order. This is Xapian's `WILDCARD_LIMIT_MOST_FREQUENT` expansion; it
+    /// streams the terms through a heap of `k` instead of collecting every term first, so
+    /// a one-letter prefix on a large index costs `k` entries of memory, not the whole
+    /// vocabulary.
+    pub fn top_terms(&self, prefix: &[u8], k: usize) -> Result<Vec<TermEntry>> {
+        /// Heap order: the least wanted term is the greatest, so it is the one evicted.
+        struct Worst(TermEntry);
+        impl Ord for Worst {
+            fn cmp(&self, other: &Self) -> Ordering {
+                rank(&self.0, &other.0)
+            }
+        }
+        impl PartialOrd for Worst {
+            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+        impl PartialEq for Worst {
+            fn eq(&self, other: &Self) -> bool {
+                self.cmp(other) == Ordering::Equal
+            }
+        }
+        impl Eq for Worst {}
+
+        let mut heap: BinaryHeap<Worst> = BinaryHeap::new();
+        let mut seen = 0usize;
+        for entry in self.terms(prefix) {
+            let entry = entry?;
+            seen += 1;
+            if heap.len() < k {
+                heap.push(Worst(entry));
+            } else if heap
+                .peek()
+                .is_some_and(|worst| rank(&entry, &worst.0) == Ordering::Less)
+            {
+                heap.pop();
+                heap.push(Worst(entry));
+            }
+        }
+        let mut out: Vec<TermEntry> = heap.into_iter().map(|w| w.0).collect();
+        if seen <= k {
+            out.sort_by(|a, b| a.term.cmp(&b.term));
+        } else {
+            out.sort_by(rank);
+        }
+        Ok(out)
+    }
+}
+
+/// Most frequent first, then byte order.
+fn rank(a: &TermEntry, b: &TermEntry) -> Ordering {
+    b.term_freq
+        .cmp(&a.term_freq)
+        .then_with(|| a.term.cmp(&b.term))
+}
+
+/// Reads the values of one slot for many documents. Value chunks hold the values of a
+/// run of documents; the reader remembers the chunk and the place in it, so asking for
+/// documents in increasing order (which is how candidates and tie groups arrive) walks
+/// each chunk once and only looks the next chunk up when a document is past the end of
+/// the current one. Any order gives the same answers as [`GlassDb::value`]; increasing
+/// order is just the cheap one.
+#[derive(Debug, Clone)]
+pub struct ValueReader<'a> {
+    cursor: Cursor<'a>,
+    slot: u32,
+    /// `\0\xd8` + the slot, followed by the docid when looking a chunk up.
+    key: Vec<u8>,
+    prefix_len: usize,
+    chunk: Cow<'a, [u8]>,
+    loaded: bool,
+    /// Docid of the chunk's first value.
+    first_did: u32,
+    /// Docid of the value the reader is on, whose bytes are `chunk[start..end]`.
+    cur: u32,
+    start: usize,
+    end: usize,
+}
+
+impl<'a> ValueReader<'a> {
+    fn new(cursor: Cursor<'a>, slot: u32) -> Self {
+        let mut key = b"\x00\xd8".to_vec();
+        push_uint(&mut key, u64::from(slot));
+        let prefix_len = key.len();
+        Self {
+            cursor,
+            slot,
+            key,
+            prefix_len,
+            chunk: Cow::Borrowed(&[]),
+            loaded: false,
+            first_did: 0,
+            cur: 0,
+            start: 0,
+            end: 0,
+        }
+    }
+
+    /// The value of `did`, or `None` when the document has no value in this slot.
+    pub fn get(&mut self, did: u32) -> Result<Option<&[u8]>> {
+        if self.loaded && did >= self.first_did {
+            if did < self.cur {
+                self.rewind()?;
+            }
+            while self.cur < did && self.advance()? {}
+            // reaching a document at or past `did` inside the chunk settles it: the
+            // next chunk starts after that document. Running off the end does not, since
+            // `did` may be in a later chunk.
+            if self.cur >= did {
+                return Ok(self.current(did));
+            }
+        }
+        self.lookup(did)
+    }
+
+    fn current(&self, did: u32) -> Option<&[u8]> {
+        (self.cur == did).then(|| &self.chunk[self.start..self.end])
+    }
+
+    /// Go back to the chunk's first value.
+    fn rewind(&mut self) -> Result<()> {
+        let mut r = Reader::new(&self.chunk);
+        let len = r.string()?.len();
+        self.cur = self.first_did;
+        self.end = r.pos;
+        self.start = r.pos - len;
+        Ok(())
+    }
+
+    /// Move to the next value of the chunk; `false` at its end.
+    fn advance(&mut self) -> Result<bool> {
+        if self.end >= self.chunk.len() {
+            return Ok(false);
+        }
+        let mut r = Reader {
+            data: &self.chunk,
+            pos: self.end,
+        };
+        let delta = r.u32()?;
+        let cur = self
+            .cur
+            .checked_add(delta)
+            .and_then(|d| d.checked_add(1))
+            .ok_or_else(|| Error::corrupt("docid overflow in value chunk"))?;
+        let len = r.string()?.len();
+        self.cur = cur;
+        self.end = r.pos;
+        self.start = r.pos - len;
+        Ok(true)
+    }
+
+    /// Find the chunk that would hold `did` (the last one starting at or before it) and
+    /// read up to `did` in it.
+    fn lookup(&mut self, did: u32) -> Result<Option<&[u8]>> {
+        self.loaded = false;
+        self.key.truncate(self.prefix_len);
+        push_uint_preserving_sort(&mut self.key, u64::from(did));
+        let exact = self.cursor.seek(&self.key)?;
+        if self.cursor.after_end() {
+            return Ok(None);
+        }
+        let first_did = if exact {
+            did
+        } else {
+            let k = self.cursor.key()?;
+            if k.len() < 2 || k[0] != 0 || k[1] != 0xd8 {
+                return Ok(None);
+            }
+            let mut r = Reader { data: k, pos: 2 };
+            if r.u32()? != self.slot {
+                return Ok(None);
+            }
+            let fd = u32::try_from(r.uint_preserving_sort()?)
+                .map_err(|_| Error::corrupt("bad value chunk key"))?;
+            if !r.at_end() {
+                return Err(Error::corrupt("bad value chunk key"));
+            }
+            fd
+        };
+        self.chunk = self.cursor.tag()?;
+        self.first_did = first_did;
+        self.rewind()?;
+        self.loaded = true;
+        while self.cur < did && self.advance()? {}
+        Ok(self.current(did))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +437,37 @@ pub struct TermIter<'a> {
 }
 
 impl TermIter<'_> {
+    /// The cursor is on the entry after a term's first chunk. When that is one of the
+    /// term's own continuation chunks (`term`, a NUL, then a docid), jump straight to
+    /// the first entry after all of them instead of stepping over each chunk, which for
+    /// a frequent term is hundreds of entries. Continuation keys sort below
+    /// `term` + `\0\xff` (a docid never starts with `0xff`) and every other term sorts
+    /// above it, so the jump never skips a term. Returns `false` at the end of the table.
+    fn skip_continuations(&mut self, term: &[u8]) -> Result<bool> {
+        // a term holding a NUL is escaped in its key; keep the plain stepping for those
+        if term.contains(&0) || term.len() + 2 > MAX_KEY_LEN {
+            return Ok(true);
+        }
+        let key = self.cursor.key()?;
+        let continuation = key.len() > term.len() + 1
+            && key.starts_with(term)
+            && key[term.len()] == 0
+            && key[term.len() + 1] != 0xff;
+        if !continuation {
+            return Ok(true);
+        }
+        let mut bound = Vec::with_capacity(term.len() + 2);
+        bound.extend_from_slice(term);
+        bound.extend_from_slice(&[0, 0xff]);
+        // the last entry at or below the bound is a continuation chunk (or the bound
+        // itself, a term that starts with this one and a NUL); step off it unless exact
+        if self.cursor.seek(&bound)? {
+            Ok(true)
+        } else {
+            self.cursor.next_entry()
+        }
+    }
+
     fn step(&mut self) -> Result<Option<TermEntry>> {
         loop {
             match self.state {
@@ -322,7 +507,7 @@ impl TermIter<'_> {
                             let mut r = Reader::new(&tag);
                             let term_freq = r.u32()?;
                             let coll_freq = r.uint()?;
-                            if !self.cursor.next_entry()? {
+                            if !self.cursor.next_entry()? || !self.skip_continuations(&term)? {
                                 self.state = IterState::Done;
                             }
                             return Ok(Some(TermEntry {
