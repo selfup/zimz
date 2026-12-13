@@ -184,7 +184,7 @@ impl Union<'_> {
     clippy::cast_sign_loss,
     clippy::cast_possible_truncation
 )]
-fn synonym_termfreq_estimate(freqs: &[u32], n: u32) -> u32 {
+pub(crate) fn synonym_termfreq_estimate(freqs: &[u32], n: u32) -> u32 {
     if freqs.is_empty() {
         return 0;
     }

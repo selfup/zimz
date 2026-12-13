@@ -53,7 +53,13 @@ cap prefixes at two characters in the MCP layer.
 
 - Queries are plain words, like libzim's: no boolean operators, quotes or wildcards in
   full-text search (libzim parses with only `FLAG_CJK_NGRAM`). `Op::Or` is our addition.
-- `SearchResults::total` is exact; libzim reports Xapian's estimate.
+- `search` returns an exact `SearchResults::total`; libzim reports Xapian's estimate.
+  `search_with(.., Exactness::Estimate)` evaluates an OR query with MaxScore: once the
+  requested hits are known, documents that cannot reach them are not visited. The hits,
+  their weights (bit for bit), percentages and matched-term counts are identical to the
+  exhaustive evaluation; only `total` changes, to an estimate flagged by
+  `total_is_estimate` (never below `scored`, the documents actually scored). AND queries
+  and searches asking for no hits are always exhaustive and exact.
 - Suggestions: `total` counts matches before redirect collapsing. A prefix's expansions
   are the 100 most frequent terms, as in Xapian; results for very short prefixes on huge
   archives are therefore "most frequent 100 terms starting with x", not all of them.

@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use zimz_glass::search::{Op, Query};
+use zimz_glass::search::{Exactness, Op, Query};
 use zimz_glass::{Analyzer, suggest};
 
 use crate::catalog::Mode;
@@ -277,7 +277,13 @@ pub(crate) fn run_archive(
                 if q.is_empty() {
                     return Ok((0, Vec::new()));
                 }
-                let res = zimz_glass::search::search(db, &q, 0, depth)?;
+                // only the top `depth` hits and an estimate of the count are used, so
+                // an OR run may skip the documents that cannot reach them
+                let exactness = match op {
+                    Op::Or => Exactness::Estimate,
+                    Op::And => Exactness::Exact,
+                };
+                let res = zimz_glass::search::search_with(db, &q, 0, depth, exactness)?;
                 let mut out = Vec::with_capacity(res.hits.len());
                 for h in &res.hits {
                     let data = db.docdata_string(h.docid)?.unwrap_or_default();
